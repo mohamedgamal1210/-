@@ -769,212 +769,224 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
   return (
     <div className="flex flex-col h-full w-full bg-slate-100 text-gray-900 relative overflow-hidden">
       
-      {/* Compact Header & Progress Bar */}
-      {isMainVolume(volumeId) && (
-        <div className={`absolute top-[48px] w-full z-10 px-0 transition-all duration-300 ease-in-out ${isImmersiveMode ? "-translate-y-full opacity-0 pointer-events-none" : "translate-y-0 opacity-100"}`}>
-          {(() => {
-            const totalMemorized = memorizedPages.length;
-            const estimatedTotalPages = numPages || VOLUME_TOTAL_PAGES[volumeId] || 100;
-            const progressPercent = Math.min(100, Math.round((totalMemorized / estimatedTotalPages) * 100));
+      {/* Top Header & Toolbar Wrapper with Native Safe Area Support */}
+      <div 
+        className={`w-full shrink-0 z-20 bg-white dark:bg-[#1A222D] border-b border-slate-200 dark:border-white/10 shadow-xs transition-all duration-300 ease-in-out select-none ${
+          isImmersiveMode 
+            ? "-translate-y-full opacity-0 pointer-events-none absolute top-0 left-0 right-0" 
+            : "relative translate-y-0 opacity-100"
+        }`}
+        style={{
+          paddingTop: 'env(safe-area-inset-top, 0px)',
+        }}
+      >
+        {/* Top Header Row */}
+        <header className="flex items-center justify-between px-2 sm:px-3 h-12 w-full select-none flex-nowrap gap-1">
+          {/* Left side: Menu, Home, Logo, & Volume Title */}
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink">
+            <button
+              onClick={onOpenSidebar}
+              className="p-1.5 sm:p-2 bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 rounded-lg transition-colors shrink-0 text-emerald-700 dark:text-emerald-400 border border-slate-200/80 dark:border-transparent cursor-pointer"
+              title="القائمة"
+            >
+              <Menu className="w-4 h-4 sm:w-5 sm:h-5" />
+            </button>
+
+            <button
+              onClick={(e) => { e.stopPropagation(); if (onHome) onHome(); }}
+              className="p-1.5 sm:p-2 bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 rounded-lg transition-colors shrink-0 text-emerald-700 dark:text-emerald-400 border border-slate-200/80 dark:border-transparent cursor-pointer"
+              title="الرئيسية"
+            >
+              <Home className="w-4 h-4 sm:w-5 sm:h-5" />
+            </button>
+
+            <img 
+              src="/icon2.png" 
+              alt="رواق السنة" 
+              className="w-7 h-7 rounded-lg object-contain hidden sm:inline-block shadow-xs shrink-0" 
+              style={{ margin: 0 }} 
+            />
             
-            return (
-              <div className="bg-slate-50 dark:bg-[#141414] border-b border-slate-200 dark:border-white/10 shadow-xs dark:shadow-md transition-colors">
-                <div className="flex items-center justify-between px-3 py-1 text-[11px] sm:text-xs text-slate-600 dark:text-gray-400">
-                  <span className="font-bold text-emerald-700 dark:text-emerald-400 font-amiri text-xs sm:text-sm">مؤشر الإنجاز والحفظ</span>
-                  <div className="flex items-center gap-2 font-mono">
-                    <span>{totalMemorized} من {estimatedTotalPages} صفحة</span>
-                    <span className="text-emerald-700 dark:text-emerald-400 font-bold bg-emerald-500/15 px-1.5 py-0.5 rounded">{progressPercent}%</span>
-                  </div>
-                </div>
-                <div className="w-full h-1 bg-slate-200 dark:bg-white/5">
-                  <div className="h-full bg-gradient-to-r from-emerald-600 to-emerald-500 transition-all duration-500" style={{ width: `${progressPercent}%` }}></div>
-                </div>
-              </div>
-            );
-          })()}
-        </div>
-      )}
-
-      {/* Top Navigation & Action Toolbar (Single-line, Rock Solid on Mobile & Desktop) */}
-      <header className={`app-header flex items-center justify-between px-2 sm:px-3 h-[48px] bg-white dark:bg-[#1A222D] border-b border-slate-200 dark:border-white/10 shrink-0 shadow-xs dark:shadow-sm z-20 absolute top-0 left-0 right-0 w-full transition-all duration-300 ease-in-out select-none flex-nowrap ${isImmersiveMode ? "-translate-y-full opacity-0 pointer-events-none" : "translate-y-0 opacity-100"}`}>
-        {/* Left side: Menu, Home, Logo, & Volume Title */}
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink">
-          <button
-            onClick={onOpenSidebar}
-            className="p-1.5 sm:p-2 bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 rounded-lg transition-colors shrink-0 text-emerald-700 dark:text-emerald-400 border border-slate-200/80 dark:border-transparent cursor-pointer"
-            title="القائمة"
-          >
-            <Menu className="w-4 h-4 sm:w-5 sm:h-5" />
-          </button>
-
-          <button
-            onClick={(e) => { e.stopPropagation(); if (onHome) onHome(); }}
-            className="p-1.5 sm:p-2 bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 rounded-lg transition-colors shrink-0 text-emerald-700 dark:text-emerald-400 border border-slate-200/80 dark:border-transparent cursor-pointer"
-            title="الرئيسية"
-          >
-            <Home className="w-4 h-4 sm:w-5 sm:h-5" />
-          </button>
-
-          <img 
-            src="/icon2.png" 
-            alt="رواق السنة" 
-            className="w-7 h-7 rounded-lg object-contain hidden sm:inline-block shadow-xs shrink-0" 
-            style={{ margin: 0 }} 
-          />
-          
-          <h2 className="text-xs sm:text-sm md:text-base text-slate-900 dark:text-slate-100 font-bold truncate shrink font-amiri" title={getVolumeName(volumeId)}>
-            {getVolumeName(volumeId)}
-          </h2>
-        </div>
-
-        {/* Right side: Action Tools & Controls */}
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 flex-nowrap">
-          {/* Gharib In-Reader Modal Trigger */}
-          {gharibPdfUrl && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                setShowGharibModal(true);
-              }}
-              title="غريب الألفاظ المخصص لهذا المجلد"
-              className="flex items-center gap-1 text-[11px] sm:text-xs px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg border transition-all bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 shadow-xs font-bold cursor-pointer shrink-0"
-            >
-              <BookOpen className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-              <span className="font-bold font-amiri text-xs sm:text-sm">الغريب</span>
-            </button>
-          )}
-
-          {/* Notes Popover Trigger */}
-          <button
-            onClick={() => setShowNotesPopover(true)}
-            title="فوائد وملاحظات"
-            className={`flex items-center gap-1 text-xs p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg border transition-all shadow-xs shrink-0 cursor-pointer ${
-              pageNote.trim().length > 0 
-                ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-400 dark:border-emerald-500/50 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/30' 
-                : 'bg-slate-100 dark:bg-white/5 border-slate-200 dark:border-white/10 text-slate-700 dark:text-gray-300 hover:bg-slate-200 dark:hover:bg-white/10'
-            }`}
-          >
-            <div className="relative shrink-0">
-              <FileText className="w-3.5 h-3.5" />
-              {pageNote.trim().length > 0 && (
-                <span className="absolute -top-1 -right-1 w-1.5 h-1.5 bg-amber-400 rounded-full shadow-[0_0_4px_rgba(251,191,36,0.8)] animate-pulse"></span>
-              )}
-            </div>
-            <span className="hidden md:inline font-bold font-amiri text-xs sm:text-sm">الفوائد</span>
-          </button>
-
-          {/* 3-Bookmarks Toolbar Trigger */}
-          <button
-            onClick={() => setShowBookmarkModal(true)}
-            title="الفواصل (حفظ - مراجعة - قراءة)"
-            className="flex items-center gap-1 text-xs p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg border transition-all bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/10 dark:hover:bg-amber-500/20 border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 shadow-xs shrink-0 cursor-pointer"
-          >
-            <Bookmark className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 fill-amber-400/30 shrink-0" />
-            <span className="hidden md:inline font-bold font-amiri text-xs sm:text-sm">الفواصل</span>
-          </button>
-
-          {/* Daily Reminder Trigger */}
-          {onOpenNotificationModal && (
-            <button
-              onClick={onOpenNotificationModal}
-              title="التنبيهات والتذكير اليومي"
-              className="hidden sm:flex items-center gap-1 text-xs p-1.5 sm:px-2 sm:py-1.5 rounded-lg border transition-all bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 border-emerald-300 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-400 shrink-0 cursor-pointer"
-            >
-              <Bell className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden lg:inline font-bold font-amiri text-xs sm:text-sm">التنبيهات</span>
-            </button>
-          )}
-
-          {/* Desktop Zoom Controls */}
-          <div className="hidden lg:flex items-center bg-slate-100 dark:bg-black/40 rounded-lg border border-slate-200 dark:border-white/5 overflow-hidden text-xs shrink-0">
-            <button 
-              onClick={() => setScaleMode('fit-width')} 
-              title="ملاءمة العرض" 
-              className={`p-1.5 hover:bg-slate-200 dark:hover:bg-white/10 transition-colors cursor-pointer ${scaleMode === 'fit-width' ? 'text-emerald-700 dark:text-emerald-400 bg-slate-200/80 dark:bg-white/10' : 'text-slate-600 dark:text-gray-400'}`}
-            >
-              <Maximize className="w-4 h-4" />
-            </button>
-            <button 
-              onClick={() => setScaleMode('fit-page')} 
-              title="ملاءمة الصفحة" 
-              className={`p-1.5 hover:bg-slate-200 dark:hover:bg-white/10 transition-colors cursor-pointer ${scaleMode === 'fit-page' ? 'text-emerald-700 dark:text-emerald-400 bg-slate-200/80 dark:bg-white/10' : 'text-slate-600 dark:text-gray-400'}`}
-            >
-              <Minimize className="w-4 h-4" />
-            </button>
-            <div className="w-px h-4 bg-slate-300 dark:bg-white/10 mx-1"></div>
-            <button onClick={() => { setScaleMode('manual'); setManualScale(s => Math.max(0.5, s - 0.1)); }} className="p-1.5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer">
-              <ZoomOut className="w-4 h-4" />
-            </button>
-            <span className="font-mono px-1.5 text-slate-700 dark:text-gray-300 w-11 text-center">
-              {scaleMode === 'fit-width' ? 'عرض' : scaleMode === 'fit-page' ? 'صفحة' : `${Math.round(manualScale * 100)}%`}
-            </span>
-            <button onClick={() => { setScaleMode('manual'); setManualScale(s => Math.min(3.0, s + 0.1)); }} className="p-1.5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer">
-              <ZoomIn className="w-4 h-4" />
-            </button>
+            <h2 className="text-xs sm:text-sm md:text-base text-slate-900 dark:text-slate-100 font-bold truncate shrink font-amiri max-w-[110px] xs:max-w-[160px] sm:max-w-[240px] md:max-w-none" title={getVolumeName(volumeId)}>
+              {getVolumeName(volumeId)}
+            </h2>
           </div>
 
-          {/* Page-level Memorization Controls */}
-          {isMainVolume(volumeId) && togglePageMemorized && (
+          {/* Right side: Action Tools & Controls */}
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 flex-nowrap">
+            {/* Gharib In-Reader Modal Trigger */}
+            {gharibPdfUrl && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowGharibModal(true);
+                }}
+                title="غريب الألفاظ المخصص لهذا المجلد"
+                className="flex items-center gap-1 text-[11px] sm:text-xs px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg border transition-all bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/15 dark:hover:bg-amber-500/25 border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 shadow-xs font-bold cursor-pointer shrink-0"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span className="font-bold font-amiri text-xs sm:text-sm">الغريب</span>
+              </button>
+            )}
+
+            {/* Notes Popover Trigger */}
             <button
-              onClick={() => togglePageMemorized(pageNumber)}
-              title={memorizedPages.includes(pageNumber) ? 'إلغاء الحفظ' : 'تم حفظ هذه الصفحة'}
-              className={`flex items-center gap-1 text-xs p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg border transition-all shrink-0 cursor-pointer ${
-                memorizedPages.includes(pageNumber)
-                  ? 'bg-emerald-600 text-white shadow-inner border-emerald-700'
-                  : 'bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 text-slate-700 dark:text-gray-300 border-slate-200 dark:border-white/10'
+              onClick={() => setShowNotesPopover(true)}
+              title="فوائد وملاحظات"
+              className={`flex items-center gap-1 text-xs p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg border transition-all shadow-xs shrink-0 cursor-pointer ${
+                pageNote.trim().length > 0 
+                  ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-400 dark:border-emerald-500/50 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/30' 
+                  : 'bg-slate-100 dark:bg-white/5 border-slate-200 dark:border-white/10 text-slate-700 dark:text-gray-300 hover:bg-slate-200 dark:hover:bg-white/10'
               }`}
             >
-              <CheckCircle className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden md:inline font-amiri font-bold">{memorizedPages.includes(pageNumber) ? 'محفوظ' : 'حفظ'}</span>
+              <div className="relative shrink-0">
+                <FileText className="w-3.5 h-3.5" />
+                {pageNote.trim().length > 0 && (
+                  <span className="absolute -top-1 -right-1 w-1.5 h-1.5 bg-amber-400 rounded-full shadow-[0_0_4px_rgba(251,191,36,0.8)] animate-pulse"></span>
+                )}
+              </div>
+              <span className="hidden md:inline font-bold font-amiri text-xs sm:text-sm">الفوائد</span>
             </button>
-          )}
 
-          {/* Pagination Controls */}
-          <div className="flex items-center bg-slate-100 dark:bg-black/50 rounded-lg border border-slate-200 dark:border-white/10 overflow-hidden shrink-0">
+            {/* 3-Bookmarks Toolbar Trigger */}
             <button
-              onClick={() => changePage(-1)}
-              disabled={pageNumber <= 1}
-              className="p-1 sm:p-1.5 hover:bg-slate-200 dark:hover:bg-white/10 disabled:opacity-30 transition-colors text-emerald-700 dark:text-emerald-400 cursor-pointer"
-              title="الصفحة السابقة"
+              onClick={() => setShowBookmarkModal(true)}
+              title="الفواصل (حفظ - مراجعة - قراءة)"
+              className="flex items-center gap-1 text-xs p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg border transition-all bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/10 dark:hover:bg-amber-500/20 border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 shadow-xs shrink-0 cursor-pointer"
             >
-              <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <Bookmark className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 fill-amber-400/30 shrink-0" />
+              <span className="hidden md:inline font-bold font-amiri text-xs sm:text-sm">الفواصل</span>
             </button>
-            <form onSubmit={handlePageSubmit} className="flex items-center dir-ltr">
-              <input
-                id="pdf-page-input"
-                type="number"
-                value={inputPage}
-                onChange={(e) => setInputPage(e.target.value)}
-                onBlur={handlePageSubmit}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.currentTarget.blur();
-                  } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-                    e.preventDefault();
-                  } else if (e.key === 'ArrowLeft' || e.key === 'Left' || e.keyCode === 37) {
-                    e.preventDefault();
-                    e.currentTarget.blur();
-                    changePage(1);
-                  } else if (e.key === 'ArrowRight' || e.key === 'Right' || e.keyCode === 39) {
-                    e.preventDefault();
-                    e.currentTarget.blur();
-                    changePage(-1);
-                  }
-                }}
-                className="w-7 sm:w-11 text-center bg-transparent py-0.5 text-xs sm:text-sm font-semibold focus:outline-none focus:bg-slate-200 dark:focus:bg-white/10 rounded text-slate-800 dark:text-emerald-300 font-mono"
-              />
-            </form>
-            <button
-              onClick={() => changePage(1)}
-              disabled={numPages ? pageNumber >= numPages : false}
-              className="p-1 sm:p-1.5 hover:bg-slate-200 dark:hover:bg-white/10 disabled:opacity-30 transition-colors text-emerald-700 dark:text-emerald-400 cursor-pointer"
-              title="الصفحة التالية"
-            >
-              <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            </button>
+
+            {/* Daily Reminder Trigger */}
+            {onOpenNotificationModal && (
+              <button
+                onClick={onOpenNotificationModal}
+                title="التنبيهات والتذكير اليومي"
+                className="hidden sm:flex items-center gap-1 text-xs p-1.5 sm:px-2 sm:py-1.5 rounded-lg border transition-all bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 border-emerald-300 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-400 shrink-0 cursor-pointer"
+              >
+                <Bell className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden lg:inline font-bold font-amiri text-xs sm:text-sm">التنبيهات</span>
+              </button>
+            )}
+
+            {/* Desktop Zoom Controls */}
+            <div className="hidden lg:flex items-center bg-slate-100 dark:bg-black/40 rounded-lg border border-slate-200 dark:border-white/5 overflow-hidden text-xs shrink-0">
+              <button 
+                onClick={() => setScaleMode('fit-width')} 
+                title="ملاءمة العرض" 
+                className={`p-1.5 hover:bg-slate-200 dark:hover:bg-white/10 transition-colors cursor-pointer ${scaleMode === 'fit-width' ? 'text-emerald-700 dark:text-emerald-400 bg-slate-200/80 dark:bg-white/10' : 'text-slate-600 dark:text-gray-400'}`}
+              >
+                <Maximize className="w-4 h-4" />
+              </button>
+              <button 
+                onClick={() => setScaleMode('fit-page')} 
+                title="ملاءمة الصفحة" 
+                className={`p-1.5 hover:bg-slate-200 dark:hover:bg-white/10 transition-colors cursor-pointer ${scaleMode === 'fit-page' ? 'text-emerald-700 dark:text-emerald-400 bg-slate-200/80 dark:bg-white/10' : 'text-slate-600 dark:text-gray-400'}`}
+              >
+                <Minimize className="w-4 h-4" />
+              </button>
+              <div className="w-px h-4 bg-slate-300 dark:bg-white/10 mx-1"></div>
+              <button onClick={() => { setScaleMode('manual'); setManualScale(s => Math.max(0.5, s - 0.1)); }} className="p-1.5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer">
+                <ZoomOut className="w-4 h-4" />
+              </button>
+              <span className="font-mono px-1.5 text-slate-700 dark:text-gray-300 w-11 text-center">
+                {scaleMode === 'fit-width' ? 'عرض' : scaleMode === 'fit-page' ? 'صفحة' : `${Math.round(manualScale * 100)}%`}
+              </span>
+              <button onClick={() => { setScaleMode('manual'); setManualScale(s => Math.min(3.0, s + 0.1)); }} className="p-1.5 hover:bg-slate-200 dark:hover:bg-white/10 text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer">
+                <ZoomIn className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Page-level Memorization Controls */}
+            {isMainVolume(volumeId) && togglePageMemorized && (
+              <button
+                onClick={() => togglePageMemorized(pageNumber)}
+                title={memorizedPages.includes(pageNumber) ? 'إلغاء الحفظ' : 'تم حفظ هذه الصفحة'}
+                className={`flex items-center gap-1 text-xs p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg border transition-all shrink-0 cursor-pointer ${
+                  memorizedPages.includes(pageNumber)
+                    ? 'bg-emerald-600 text-white shadow-inner border-emerald-700'
+                    : 'bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 text-slate-700 dark:text-gray-300 border-slate-200 dark:border-white/10'
+                }`}
+              >
+                <CheckCircle className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden md:inline font-amiri font-bold">{memorizedPages.includes(pageNumber) ? 'محفوظ' : 'حفظ'}</span>
+              </button>
+            )}
+
+            {/* Pagination Controls */}
+            <div className="flex items-center bg-slate-100 dark:bg-black/50 rounded-lg border border-slate-200 dark:border-white/10 overflow-hidden shrink-0">
+              <button
+                onClick={() => changePage(-1)}
+                disabled={pageNumber <= 1}
+                className="p-1 sm:p-1.5 hover:bg-slate-200 dark:hover:bg-white/10 disabled:opacity-30 transition-colors text-emerald-700 dark:text-emerald-400 cursor-pointer"
+                title="الصفحة السابقة"
+              >
+                <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              </button>
+              <form onSubmit={handlePageSubmit} className="flex items-center dir-ltr">
+                <input
+                  id="pdf-page-input"
+                  type="number"
+                  value={inputPage}
+                  onChange={(e) => setInputPage(e.target.value)}
+                  onBlur={handlePageSubmit}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.currentTarget.blur();
+                    } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                      e.preventDefault();
+                    } else if (e.key === 'ArrowLeft' || e.key === 'Left' || e.keyCode === 37) {
+                      e.preventDefault();
+                      e.currentTarget.blur();
+                      changePage(1);
+                    } else if (e.key === 'ArrowRight' || e.key === 'Right' || e.keyCode === 39) {
+                      e.preventDefault();
+                      e.currentTarget.blur();
+                      changePage(-1);
+                    }
+                  }}
+                  className="w-7 sm:w-11 text-center bg-transparent py-0.5 text-xs sm:text-sm font-semibold focus:outline-none focus:bg-slate-200 dark:focus:bg-white/10 rounded text-slate-800 dark:text-emerald-300 font-mono"
+                />
+              </form>
+              <button
+                onClick={() => changePage(1)}
+                disabled={numPages ? pageNumber >= numPages : false}
+                className="p-1 sm:p-1.5 hover:bg-slate-200 dark:hover:bg-white/10 disabled:opacity-30 transition-colors text-emerald-700 dark:text-emerald-400 cursor-pointer"
+                title="الصفحة التالية"
+              >
+                <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              </button>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
+
+        {/* Compact Progress Bar (Under the header in natural DOM flow - NEVER OVERLAPS) */}
+        {isMainVolume(volumeId) && (
+          <div className="w-full bg-slate-50 dark:bg-[#141414] border-t border-slate-200/60 dark:border-white/5 transition-colors">
+            {(() => {
+              const totalMemorized = memorizedPages.length;
+              const estimatedTotalPages = numPages || VOLUME_TOTAL_PAGES[volumeId] || 100;
+              const progressPercent = Math.min(100, Math.round((totalMemorized / estimatedTotalPages) * 100));
+              
+              return (
+                <div>
+                  <div className="flex items-center justify-between px-3 py-0.5 text-[10px] sm:text-xs text-slate-600 dark:text-gray-400">
+                    <span className="font-bold text-emerald-700 dark:text-emerald-400 font-amiri text-[11px] sm:text-xs">مؤشر الإنجاز والحفظ</span>
+                    <div className="flex items-center gap-2 font-mono">
+                      <span>{totalMemorized} من {estimatedTotalPages} صفحة</span>
+                      <span className="text-emerald-700 dark:text-emerald-400 font-bold bg-emerald-500/15 px-1.5 py-0.5 rounded">{progressPercent}%</span>
+                    </div>
+                  </div>
+                  <div className="w-full h-1 bg-slate-200 dark:bg-white/5">
+                    <div className="h-full bg-gradient-to-r from-emerald-600 to-emerald-500 transition-all duration-500" style={{ width: `${progressPercent}%` }}></div>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+        )}
+      </div>
 
       {/* Main PDF Display Body - Full Width Zero Margin Container */}
       <div 
@@ -1013,13 +1025,7 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
             changePage(-1);
           }
         }}
-        className={`flex-1 overflow-auto bg-white dark:bg-gray-900 text-center transition-all duration-300 w-full h-full p-0 m-0 focus:outline-none outline-none select-none ${
-          isImmersiveMode 
-            ? "pt-0 pb-0" 
-            : isMainVolume(volumeId) 
-              ? "pt-[76px] pb-0" 
-              : "pt-[48px] pb-0"
-        }`}
+        className="flex-1 overflow-auto bg-white dark:bg-gray-900 text-center transition-all duration-300 w-full h-full p-0 m-0 focus:outline-none outline-none select-none"
         onClick={(e) => {
           containerRef.current?.focus();
           if (toggleImmersiveMode) toggleImmersiveMode();

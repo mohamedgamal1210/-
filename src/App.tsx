@@ -507,15 +507,14 @@ export default function App() {
   useEffect(() => {
     if (Capacitor.isNativePlatform()) {
       if (currentHadith) {
-        BackgroundMode.enable();
-        BackgroundMode.setSettings({
+        BackgroundMode.enable({
           title: 'رواق السنة',
           text: currentHadith?.title || 'جاري التشغيل...',
           hidden: false,
           silent: true,
-        });
+        }).catch(() => {});
       } else {
-        BackgroundMode.disable();
+        BackgroundMode.disable().catch(() => {});
       }
     }
   }, [currentHadith?.id, currentHadith?.title]);
@@ -2355,14 +2354,14 @@ export default function App() {
 
       
       {activeView === 'dashboard' && (
-        <div className="flex-1 overflow-y-auto bg-[#f8faf9] dark:bg-gradient-to-b dark:from-[#0D131A] dark:via-[#0F172A] dark:to-[#0A0E14] relative z-10 w-full h-full flex flex-col items-center p-6 pt-16 pb-32 text-slate-800 dark:text-slate-100 transition-colors duration-300">
+        <div className="flex-1 overflow-y-auto bg-[#f8faf9] dark:bg-gradient-to-b dark:from-[#0D131A] dark:via-[#0F172A] dark:to-[#0A0E14] relative z-10 w-full h-full flex flex-col items-center p-6 pt-[max(5rem,calc(env(safe-area-inset-top,0px)+4rem))] pb-32 text-slate-800 dark:text-slate-100 transition-colors duration-300">
 
           {/* Top Log/History Badge */}
           <motion.button
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             onClick={() => setShowGlobalProgress(true)}
-            className="absolute top-4 left-[max(1rem,env(safe-area-inset-left))] sm:top-6 sm:left-[max(1.5rem,env(safe-area-inset-left))] bg-white/90 dark:bg-[#16202C]/90 hover:bg-slate-100 dark:hover:bg-[#1E293B] backdrop-blur-md border border-slate-200 dark:border-white/[0.08] hover:border-amber-500/40 p-2 sm:px-3.5 sm:py-2 rounded-full inline-flex items-center justify-center gap-2 shadow-sm dark:shadow-lg transition-all"
+            className="absolute top-[max(1rem,calc(env(safe-area-inset-top,0px)+0.75rem))] left-[max(1rem,env(safe-area-inset-left,0px))] sm:left-[max(1.5rem,env(safe-area-inset-left,0px))] bg-white/90 dark:bg-[#16202C]/90 hover:bg-slate-100 dark:hover:bg-[#1E293B] backdrop-blur-md border border-slate-200 dark:border-white/[0.08] hover:border-amber-500/40 p-2 sm:px-3.5 sm:py-2 rounded-full inline-flex items-center justify-center gap-2 shadow-sm dark:shadow-lg transition-all"
             title="الخطط والسجل"
           >
             <FileText className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
@@ -2372,7 +2371,7 @@ export default function App() {
           </motion.button>
 
           {/* Top Right Badges: Theme Switch + Sync Badge */}
-          <div className="absolute top-4 right-[max(1rem,env(safe-area-inset-right))] sm:top-6 sm:right-[max(1.5rem,env(safe-area-inset-right))] flex items-center gap-2">
+          <div className="absolute top-[max(1rem,calc(env(safe-area-inset-top,0px)+0.75rem))] right-[max(1rem,env(safe-area-inset-right,0px))] sm:right-[max(1.5rem,env(safe-area-inset-right,0px))] flex items-center gap-2">
             
             {/* Desktop View: Separate Buttons */}
             <div className="hidden md:flex items-center gap-2">
@@ -2600,7 +2599,7 @@ export default function App() {
         const yahyaPercent = yahyaTotalPages > 0 ? Math.min(100, Math.round((yahyaMemorizedPages / yahyaTotalPages) * 100)) : 0;
 
         return (
-          <div className="flex-1 overflow-y-auto bg-[#f8faf9] dark:bg-[#0b1320] relative z-10 w-full h-full flex flex-col p-4 sm:p-6 md:p-10 pb-32 text-slate-800 dark:text-slate-100 transition-colors duration-300" dir="rtl">
+          <div className="flex-1 overflow-y-auto bg-[#f8faf9] dark:bg-[#0b1320] relative z-10 w-full h-full flex flex-col px-4 sm:px-6 md:px-10 pt-[max(1rem,calc(env(safe-area-inset-top,0px)+1rem))] pb-32 text-slate-800 dark:text-slate-100 transition-colors duration-300" dir="rtl">
             <div className="max-w-6xl mx-auto w-full">
               
               {/* Top Navigation Bar with Back Button and Tabs */}
@@ -2859,7 +2858,7 @@ export default function App() {
 
       {/* Level 2: Sub Zawaid */}
       {activeView === 'sub_zawaid' && (
-        <div className="flex-1 overflow-y-auto bg-[#f8faf9] dark:bg-[#0b1320] relative z-10 w-full h-full flex flex-col p-4 sm:p-6 md:p-10 pb-32 text-slate-800 dark:text-slate-100 transition-colors duration-300" dir="rtl">
+        <div className="flex-1 overflow-y-auto bg-[#f8faf9] dark:bg-[#0b1320] relative z-10 w-full h-full flex flex-col px-4 sm:px-6 md:px-10 pt-[max(1rem,calc(env(safe-area-inset-top,0px)+1rem))] pb-32 text-slate-800 dark:text-slate-100 transition-colors duration-300" dir="rtl">
           <div className="max-w-6xl mx-auto w-full">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-6 sm:mb-8">
               <div className="flex items-center gap-3">
@@ -2932,7 +2931,7 @@ export default function App() {
 
       {/* Level 2: Sub Masaneed */}
       {activeView === 'sub_masaneed' && (
-        <div className="flex-1 overflow-y-auto bg-[#f8faf9] dark:bg-[#0b1320] relative z-10 w-full h-full flex flex-col p-4 sm:p-6 md:p-10 pb-32 text-slate-800 dark:text-slate-100 transition-colors duration-300" dir="rtl">
+        <div className="flex-1 overflow-y-auto bg-[#f8faf9] dark:bg-[#0b1320] relative z-10 w-full h-full flex flex-col px-4 sm:px-6 md:px-10 pt-[max(1rem,calc(env(safe-area-inset-top,0px)+1rem))] pb-32 text-slate-800 dark:text-slate-100 transition-colors duration-300" dir="rtl">
           <div className="max-w-6xl mx-auto w-full">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-6 sm:mb-8">
               <div className="flex items-center gap-3">
@@ -3003,7 +3002,7 @@ export default function App() {
 
       {/* Level 2: Sub Sihah */}
       {activeView === 'sub_sihah' && (
-        <div className="flex-1 overflow-y-auto bg-[#f8faf9] dark:bg-[#0b1320] relative z-10 w-full h-full flex flex-col p-4 sm:p-6 md:p-10 pb-32 text-slate-800 dark:text-slate-100 transition-colors duration-300" dir="rtl">
+        <div className="flex-1 overflow-y-auto bg-[#f8faf9] dark:bg-[#0b1320] relative z-10 w-full h-full flex flex-col px-4 sm:px-6 md:px-10 pt-[max(1rem,calc(env(safe-area-inset-top,0px)+1rem))] pb-32 text-slate-800 dark:text-slate-100 transition-colors duration-300" dir="rtl">
           <div className="max-w-6xl mx-auto w-full">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-6 sm:mb-8">
               <div className="flex items-center gap-3">
@@ -3073,7 +3072,7 @@ export default function App() {
       )}
 
       {activeView === 'volume_hub' && (
-        <div className="flex-1 overflow-y-auto bg-gradient-to-b from-[#0D131A] via-[#0F172A] to-[#0A0E14] relative z-10 w-full h-full flex flex-col p-6 pt-12 md:pt-16 pb-32">
+        <div className="flex-1 overflow-y-auto bg-gradient-to-b from-[#0D131A] via-[#0F172A] to-[#0A0E14] relative z-10 w-full h-full flex flex-col px-6 pt-[max(1.5rem,calc(env(safe-area-inset-top,0px)+1.5rem))] pb-32">
           <div className="flex items-center gap-3 mb-8">
             <button 
               onClick={() => setActiveView('dashboard')}
