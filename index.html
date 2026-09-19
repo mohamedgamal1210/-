@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8fafc" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111827" />
+    <title>رواق السنة</title>
+    <!-- Instant Theme Injection -->
+    <script>
+      (function() {
+        try {
+          var savedTheme = localStorage.getItem('theme') || localStorage.getItem('app-theme') || localStorage.getItem('app_theme') || 'light';
+          if (savedTheme === 'dark') {
+            document.documentElement.classList.add('dark');
+          } else {
+            document.documentElement.classList.remove('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Aref+Ruqaa:wght@400;700&family=Cairo:wght@600;700;800&family=Reem+Kufi:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="icon" type="image/png" sizes="32x32" href="/icon2.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/icon2.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icon2-pwa.png" />
+    <meta name="apple-mobile-web-app-title" content="رواق السنة" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  </head>
+  <body style="margin: 0; padding: 0; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; font-family: 'Amiri', serif;">
+    <div id="root" style="height: 100%; width: 100%; display: flex; flex-direction: column;"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

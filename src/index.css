@@ -1,0 +1,152 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+@import url('https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Aref+Ruqaa:wght@400;700&family=Reem+Kufi:wght@400;500;600;700&display=swap');
+
+/* استدعاء خط مصحف المدينة / حفص (عثمان طه) */
+@font-face {
+  font-family: 'UthmanicHafs';
+  src: url('https://cdn.jsdelivr.net/gh/mshaddi/uthmanic-fonts@master/UthmanTN1Ver10.woff2') format('woff2'),
+       url('https://cdn.jsdelivr.net/gh/mshaddi/uthmanic-fonts@master/UthmanTN1Ver10.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+@layer base {
+  * {
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+  body, html, input, button, select, textarea {
+    font-family: 'Amiri', serif;
+  }
+  html, body, #root {
+    width: 100%;
+    min-height: 100vh;
+    margin: 0;
+    padding: 0;
+    background-color: #f8fafc;
+  }
+  .dark html, .dark body, .dark #root {
+    background-color: #111827;
+  }
+  body {
+    color: #0f172a;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  .dark body {
+    color: #F8FAFC;
+  }
+}
+
+/* Safe Area Utility */
+header, .app-header {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+
+.safe-area-padding {
+  padding-top: env(safe-area-inset-top);
+  padding-right: env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+}
+
+/* Typography Utility Classes */
+.font-cairo {
+  font-family: 'Cairo', sans-serif !important;
+}
+
+.font-kufi {
+  font-family: 'Reem Kufi', sans-serif !important;
+}
+
+.font-amiri {
+  font-family: 'Amiri', serif !important;
+}
+
+.font-ruqaa {
+  font-family: 'Aref Ruqaa', serif !important;
+}
+
+.font-quran, .font-uthmanic {
+  font-family: 'UthmanicHafs', 'Amiri', serif !important;
+}
+
+/* Heritage Color Utilities */
+.text-gold-gradient {
+  background: linear-gradient(180deg, #FFFFFF 0%, #D4AF37 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.text-gold-heritage {
+  color: #E5C378;
+}
+
+.text-ivory {
+  color: #E2E8F0;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Global Custom Scrollbar (Purged) */
+* {
+  scrollbar-width: none !important; /* Firefox */
+  -ms-overflow-style: none !important; /* IE / Edge */
+}
+
+::-webkit-scrollbar {
+  display: none !important; /* Google Chrome, Safari, Opera, Android WebViews */
+  width: 0px !important;
+  height: 0px !important;
+}
+
+/* Fix Chrome Autofill Background */
+input:-webkit-autofill,
+input:-webkit-autofill:hover, 
+input:-webkit-autofill:focus, 
+input:-webkit-autofill:active {
+    -webkit-box-shadow: 0 0 0 30px #16202C inset !important;
+    -webkit-text-fill-color: #F8FAFC !important;
+    transition: background-color 5000s ease-in-out 0s;
+}
+
+/* Hide Number Input Spinners */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+/* Smooth card transitions & elevation */
+.card-elevated {
+  background-color: #16202C;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.3s ease, background-color 0.3s ease;
+}
+
+.card-elevated:hover {
+  transform: translateY(-4px);
+  background-color: #1E293B;
+  box-shadow: 0 14px 28px -4px rgba(0, 0, 0, 0.5), 0 0 20px -2px rgba(16, 185, 129, 0.12);
+}
+
+/* Hide scrollbars completely while keeping functionality */
+* {
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE and Edge */
+}
+*::-webkit-scrollbar {
+  display: none; /* Chrome, Safari and Opera */
+}

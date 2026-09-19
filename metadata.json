@@ -1,0 +1,8 @@
+{
+  "name": "رواق السنة",
+  "description": "منصة الحفظ والمراجعة للأحاديث النبوية",
+  "icon": "icon.png",
+  "logo": "icon.png",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
