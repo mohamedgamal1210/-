@@ -93,10 +93,20 @@ export function useCloudSync(
             setters.setSavedSession((prev: any) => {
               const prevTime = prev?.updatedAt || 0;
               const newTime = data.savedSession?.updatedAt || 0;
-              if (newTime >= prevTime) {
+              if (newTime >= prevTime || !prev || !prev.bookId) {
                 try {
                   localStorage.setItem('user_last_session', JSON.stringify(data.savedSession));
                   localStorage.setItem('last_user_session', JSON.stringify(data.savedSession));
+                  if (data.savedSession.bookId) {
+                    localStorage.setItem('app_last_volume', String(data.savedSession.bookId));
+                    if (data.savedSession.pdfPage) {
+                      localStorage.setItem(`pdf_page_vol_${data.savedSession.bookId}`, String(data.savedSession.pdfPage));
+                      localStorage.setItem(`last_page_${data.savedSession.bookId}`, String(data.savedSession.pdfPage));
+                    }
+                    if (data.savedSession.trackId) {
+                      localStorage.setItem(`app_last_hadith_vol_${data.savedSession.bookId}`, data.savedSession.trackId);
+                    }
+                  }
                 } catch(e) {}
                 return data.savedSession;
               }

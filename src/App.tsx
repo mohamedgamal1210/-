@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { YouTubePlayer } from './YouTubePlayer';
-import { Play, User, Pause, RotateCcw, RotateCw, Volume2, VolumeX, BookOpen, Search, X, SkipForward, SkipBack, CheckCircle, CheckCircle2, ChevronDown, ChevronUp, Menu, ChevronLeft, Bell, Clock, ShieldCheck, AlertCircle, RefreshCw, MapPin, FileText, Trash2, Repeat, Flame, History, Pin, Bookmark, Sun, Moon, ArrowRight, Headphones } from 'lucide-react';
+import { Play, User, Pause, RotateCcw, RotateCw, Volume2, VolumeX, BookOpen, Search, X, SkipForward, SkipBack, CheckCircle, CheckCircle2, ChevronDown, ChevronUp, Menu, ChevronLeft, Bell, Clock, ShieldCheck, AlertCircle, RefreshCw, MapPin, FileText, Trash2, Repeat, Flame, History, Pin, Bookmark, Sun, Moon, ArrowRight, ArrowLeft, Headphones } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, AreaChart, Area } from 'recharts';
 import { PdfViewer, resolvePdfSrc } from './PdfViewer';
@@ -28,6 +28,8 @@ export interface UserNote {
 
 import { loadBookContentAndAudio } from './DynamicFetcher';
 import { OLD_fetchAllHadiths, VOLUMES, ZAWAID_VOLUMES, ISHBILI_VOLUMES, MUKHTASAR_VOLUMES, MASANEED_VOLUMES, SIHAH_VOLUMES, Hadith, ThreeBookmarks, BookmarkSlotItem, formatArabicDateTime, getVolumeName, VOLUME_TOTAL_PAGES, getGharibPdfUrl } from './data';
+import { getMukhtasarTrackPdfPage } from './data/hadithAudioCatalog';
+import { persistSessionPosition, recoverSessionPosition } from './utils/persistentStorage';
 import { MemorizationPlansSection, CyclicalReviewSection, MemorizationPlan, ReviewPlanState } from './Plans';
 
 
@@ -222,6 +224,13 @@ export default function App() {
         localStorage.setItem(`last_page_${newSession.bookId}`, String(newSession.pdfPage));
       }
       if (newSession.trackId && newSession.bookId) localStorage.setItem(`app_last_hadith_vol_${newSession.bookId}`, newSession.trackId);
+
+      persistSessionPosition({
+        volumeId: Number(newSession.bookId || 1),
+        currentTrackId: newSession.trackId,
+        savedAudioTime: Number(timeVal),
+        savedPdfPage: Number(newSession.pdfPage || 1)
+      });
     } catch (e) {
       console.warn('Failed to save user_last_session:', e);
     }
@@ -452,21 +461,19 @@ export default function App() {
   useEffect(() => {
     if (!hasRestoredSession.current) {
       hasRestoredSession.current = true;
-      if (savedSession && savedSession.bookId) {
-        // Open volume but do not close drawer (just initialize the viewer)
-        openVolume(Number(savedSession.bookId), false);
-        
-        // Let the PDF page jump happen after a small delay
-        if (savedSession.pdfPage) {
-          setTimeout(() => {
-            window.dispatchEvent(new CustomEvent('app_jump_to_page', { detail: { page: savedSession.pdfPage } }));
-          }, 1000);
+      const volToPrep = savedSession?.bookId ? Number(savedSession.bookId) : (typeof window !== 'undefined' ? (Number(localStorage.getItem('app_last_volume')) || 1) : 1);
+      setActiveVolume(volToPrep);
+      // Preload audio and hadith tracks in background without leaving dashboard
+      loadBookContentAndAudio(volToPrep).then(tracks => {
+        if (tracks.length > 0) {
+          setHadithData(prev => [...prev.filter(h => h.volume !== volToPrep), ...tracks]);
+          const targetTrackId = savedSession?.trackId || (typeof window !== 'undefined' ? localStorage.getItem(`app_last_hadith_vol_${volToPrep}`) : null);
+          if (targetTrackId) {
+            const found = tracks.find(h => h.id === targetTrackId);
+            if (found) setCurrentHadith(found);
+          }
         }
-      } else {
-        // Default initial volume
-        const initialVol = typeof window !== 'undefined' ? (Number(localStorage.getItem('app_last_volume')) || 1) : 1;
-        openVolume(initialVol, false);
-      }
+      });
     }
   }, []);
 
@@ -494,12 +501,18 @@ export default function App() {
   useEffect(() => {
     if (player) {
       try {
-        // If currentTime is > 0 (e.g. from a bookmark resume), we seek to it and FORCE pause.
-        // If it's 0, we don't seek (to avoid autoplay) and just pause.
-        if (currentTime > 0) {
-           player.seekTo(currentTime, true);
+        if (intendedPlayState.current) {
+          if (currentTime > 0) {
+            player.seekTo(currentTime, true);
+          }
+          player.playVideo();
+        } else {
+          // Case B: Session resumption or background prep - seek to saved time and stay strictly paused
+          if (currentTime > 0) {
+            player.seekTo(currentTime, true);
+          }
+          player.pauseVideo();
         }
-        player.pauseVideo();
       } catch (e) {}
     }
   }, [currentHadith?.id, player]);
@@ -647,10 +660,21 @@ export default function App() {
           setCurrentTime(time || 0);
           
           if (time && currentHadith) {
-            // Throttle saving audio progress to every 3 seconds
+            // Case C: Throttle-save every 3 seconds to both localStorage and IndexedDB
             if (Math.abs(time - (lastSavedTimeRef.current || 0)) >= 3) {
               lastSavedTimeRef.current = time;
               saveAudioProgress(currentHadith.id, currentHadith.videoId, time);
+              
+              const currentPdfPage = typeof window !== 'undefined'
+                ? Number(localStorage.getItem(`pdf_page_vol_${currentHadith.volume}`) || 1)
+                : 1;
+
+              persistSessionPosition({
+                volumeId: currentHadith.volume,
+                currentTrackId: currentHadith.id,
+                savedAudioTime: Math.floor(time),
+                savedPdfPage: currentPdfPage
+              });
             }
           }
 
@@ -664,14 +688,35 @@ export default function App() {
   }, [isPlaying, player, isLoopingAB, loopA, loopB, currentHadith, saveAudioProgress]);
 
   useEffect(() => {
-    const handleBeforeUnload = () => {
-      if (currentHadith && currentTime > 0) {
-        saveAudioProgress(currentHadith.id, currentHadith.videoId, currentTime);
+    // Case C: Persistent save on pagehide and beforeunload
+    const handleSaveOnUnload = () => {
+      if (activeVolume) {
+        const curTime = currentTime || 0;
+        const curPage = typeof window !== 'undefined' 
+          ? Number(localStorage.getItem(`pdf_page_vol_${activeVolume}`) || 1) 
+          : 1;
+        const curTrack = currentHadith?.id || (typeof window !== 'undefined' ? localStorage.getItem(`app_last_hadith_vol_${activeVolume}`) : '') || '';
+
+        persistSessionPosition({
+          volumeId: activeVolume,
+          currentTrackId: curTrack,
+          savedAudioTime: Math.floor(curTime),
+          savedPdfPage: curPage
+        });
+
+        if (currentHadith && curTime > 0) {
+          saveAudioProgress(currentHadith.id, currentHadith.videoId, curTime);
+        }
       }
     };
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [currentHadith, currentTime, saveAudioProgress]);
+
+    window.addEventListener('beforeunload', handleSaveOnUnload);
+    window.addEventListener('pagehide', handleSaveOnUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleSaveOnUnload);
+      window.removeEventListener('pagehide', handleSaveOnUnload);
+    };
+  }, [activeVolume, currentHadith, currentTime, saveAudioProgress]);
 
   useEffect(() => {
     if (player) {
@@ -1407,13 +1452,16 @@ export default function App() {
   const handleSelectResumeSlot = async (slotItem: BookmarkSlotItem) => {
     setShowResumeModal(false);
 
-    const targetVol = slotItem.bookId;
-    const targetPage = slotItem.pdfPage || slotItem.page || 1;
+    const targetVol = Number(slotItem.bookId || 1);
+    const targetPage = Number(slotItem.pdfPage || slotItem.page || 1);
     const targetTrackId = slotItem.trackId || slotItem.audioTrackId;
-    const targetAudioTime = slotItem.audioTime || 0;
+    const targetAudioTime = Number(slotItem.audioTime || 0);
 
-    // 1. Open volume and load audio tracks
-    await openVolume(targetVol);
+    intendedPlayState.current = false;
+    setIsPlaying(false);
+
+    // 1. Open volume with preserved page and target track (Case B: NEVER jump to track default page)
+    const tracks = await openVolume(targetVol, true, targetPage, targetTrackId);
 
     // 2. Set reader mode
     if (targetVol >= 11 && targetVol <= 16) {
@@ -1422,7 +1470,7 @@ export default function App() {
       setViewerMode('main');
     }
 
-    // 3. Save session
+    // 3. Save session & persist to dual storage
     saveUserSession({
       bookId: targetVol,
       pdfPage: targetPage,
@@ -1430,36 +1478,82 @@ export default function App() {
       audioTimestamp: targetAudioTime
     });
 
+    persistSessionPosition({
+      volumeId: targetVol,
+      currentTrackId: targetTrackId,
+      savedAudioTime: targetAudioTime,
+      savedPdfPage: targetPage
+    });
+
     if (typeof window !== 'undefined') {
       localStorage.setItem('app_last_volume', String(targetVol));
       localStorage.setItem(`pdf_page_vol_${targetVol}`, String(targetPage));
+      localStorage.setItem(`last_page_${targetVol}`, String(targetPage));
       if (targetTrackId) {
         localStorage.setItem(`app_last_hadith_vol_${targetVol}`, targetTrackId);
       }
-      // Force PDF viewer to jump to page if already mounted
+      // Force PDF viewer to exact saved position
       window.dispatchEvent(new CustomEvent('app_jump_to_page', { detail: { page: targetPage } }));
     }
 
-    // 4. Load audio track if present
-    if (targetTrackId) {
-      const found = hadithData.find(h => h.id === targetTrackId);
+    // 4. Select the track from loaded tracks
+    if (targetTrackId && tracks.length > 0) {
+      const found = tracks.find(h => h.id === targetTrackId);
       if (found) {
         setCurrentHadith(found);
       }
     }
 
-    // 5. Strict Paused State
-    setIsPlaying(false);
+    // 5. Seek audio to savedAudioTime and stay strictly paused
     setCurrentTime(targetAudioTime);
     if (player) {
       try {
         player.pauseVideo();
-        // We do NOT seek here to avoid autoplay issues on the old player.
-        // The useEffect above will handle the seek when the new player is ready, or on the current player.
+        if (targetAudioTime > 0) {
+          player.seekTo(targetAudioTime, true);
+        }
       } catch (e) {}
     }
 
     setActiveView('viewer');
+  };
+
+  const handleResumeLastSession = async () => {
+    let sessionToResume: any = (savedSession && savedSession.bookId) ? savedSession : null;
+
+    if (!sessionToResume) {
+      const recovered = await recoverSessionPosition();
+      if (recovered && recovered.volumeId) {
+        sessionToResume = {
+          bookId: recovered.volumeId,
+          pdfPage: recovered.savedPdfPage,
+          trackId: recovered.currentTrackId,
+          audioTimestamp: recovered.savedAudioTime
+        };
+      }
+    }
+
+    if (!sessionToResume && threeBookmarks.hifz) {
+      sessionToResume = {
+        bookId: threeBookmarks.hifz.bookId,
+        pdfPage: threeBookmarks.hifz.pdfPage,
+        trackId: threeBookmarks.hifz.trackId || threeBookmarks.hifz.audioTrackId,
+        audioTimestamp: threeBookmarks.hifz.audioTime
+      };
+    }
+
+    if (!sessionToResume || !sessionToResume.bookId) {
+      await openVolume(1);
+      return;
+    }
+
+    await handleSelectResumeSlot({
+      bookId: Number(sessionToResume.bookId),
+      bookTitle: getVolumeName(Number(sessionToResume.bookId)),
+      pdfPage: sessionToResume.pdfPage || 1,
+      trackId: sessionToResume.trackId,
+      audioTime: sessionToResume.audioTimestamp ?? sessionToResume.audioTime ?? 0
+    });
   };
 
   const handleRemoveBookmark = () => {
@@ -1797,14 +1891,19 @@ export default function App() {
     }, 100);
   };
 
-  const openVolume = async (volId: number, closeDrawer: boolean = true) => {
+  const openVolume = async (
+    volId: number, 
+    closeDrawer: boolean = true, 
+    preservePage?: number, 
+    preferredTrackId?: string
+  ): Promise<Hadith[]> => {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       const { isDownloaded } = await import('./lib/pdfCache');
       const url = resolvePdfSrc(volId);
       const downloaded = await isDownloaded(url);
       if (!downloaded) {
         alert('الكتاب غير متاح أوفلاين، يرجى الاتصال بالإنترنت أولاً لتحميله');
-        return;
+        return [];
       }
     }
 
@@ -1830,6 +1929,7 @@ export default function App() {
     setIsLoopingAB(false);
     setCurrentTime(0);
     setIsPlaying(false);
+    intendedPlayState.current = false;
     if (player) {
       try {
         player.pauseVideo();
@@ -1840,7 +1940,7 @@ export default function App() {
       setIsSidebarOpen(false);
     }
 
-    // 1. إعادة ضبط الصوتيات والنص فوراً لمنع تداخل المجلد الرابع
+    // 1. إعادة ضبط الصوتيات والنص فوراً لمنع تداخل المجلد السابق
     setCurrentHadith(null);
 
     // 2. Load explicitly
@@ -1848,12 +1948,11 @@ export default function App() {
     
     if (tracks.length > 0) {
       setHadithData(prev => {
-        // filter out the current volume tracks to avoid duplicates, then append the newly fetched ones
         return [...prev.filter(h => h.volume !== volId), ...tracks];
       });
 
       // Smart audio memory per volume
-      const savedHadithId = typeof window !== 'undefined' ? localStorage.getItem(`app_last_hadith_vol_${volId}`) : null;
+      const savedHadithId = preferredTrackId || (typeof window !== 'undefined' ? localStorage.getItem(`app_last_hadith_vol_${volId}`) : null);
       let targetHadith = null;
       if (savedHadithId) {
         targetHadith = tracks.find(h => h.id === savedHadithId);
@@ -1862,19 +1961,40 @@ export default function App() {
         targetHadith = tracks[0];
       }
       setCurrentHadith(targetHadith);
+
+      const targetPageToPersist = preservePage || (typeof window !== 'undefined' ? Number(localStorage.getItem(`pdf_page_vol_${volId}`) || 1) : 1);
+
       saveUserSession({
         bookId: volId,
+        pdfPage: targetPageToPersist,
         trackId: targetHadith?.id
+      });
+      persistSessionPosition({
+        volumeId: volId,
+        currentTrackId: targetHadith?.id,
+        savedAudioTime: 0,
+        savedPdfPage: targetPageToPersist
       });
     } else {
       setCurrentHadith(null);
       saveUserSession({
-        bookId: volId
+        bookId: volId,
+        pdfPage: preservePage || 1
       });
+    }
+
+    // CRITICAL: If preservePage is specified, jump to it without touching audio track defaults
+    if (preservePage && preservePage > 0) {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(`pdf_page_vol_${volId}`, String(preservePage));
+        localStorage.setItem(`last_page_${volId}`, String(preservePage));
+        window.dispatchEvent(new CustomEvent('app_jump_to_page', { detail: { page: preservePage } }));
+      }
     }
 
     setViewerMode('main');
     setActiveView('viewer');
+    return tracks;
   };
 
   const openMainPdf = () => {
@@ -1913,41 +2033,96 @@ export default function App() {
     }
   };
 
-  const selectHadith = (hadith: Hadith) => {
+  const selectHadith = (hadith: Hadith, isExplicitIndexClick: boolean = false) => {
     setCurrentHadith(hadith);
     if (typeof window !== 'undefined' && hadith) {
       localStorage.setItem(`app_last_hadith_vol_${hadith.volume}`, hadith.id);
     }
     setIsSidebarOpen(false);
     setActiveView('viewer');
-    setIsPlaying(false);
 
-    // Retrieve saved progress for this track
-    const savedTime = audioProgress[hadith.id] ?? audioProgress[hadith.videoId] ?? (savedSession?.trackId === hadith.id ? (savedSession.audioTimestamp ?? savedSession.audioTime ?? 0) : 0);
-    setCurrentTime(savedTime || 0);
-    setLoopA(null);
-    setLoopB(null);
-    setIsLoopingAB(false);
-    if (player) {
-      try {
-        player.pauseVideo();
-        if (savedTime > 0) {
-          player.seekTo(savedTime, true);
+    if (isExplicitIndexClick) {
+      // =========================================================================
+      // Case A: Explicit User Selection from the Audio Index (انتقال لمرة واحدة)
+      // 1. Load the selected audio track URL
+      // 2. IMMEDIATELY set the PDF viewer page to track.pdfPage
+      // 3. Start playing from second 0 (or start time)
+      // 4. Yield page-turning control entirely to the reader's swipe gestures
+      // =========================================================================
+      const targetPage = hadith.pdfPage || hadith.page || getMukhtasarTrackPdfPage(hadith.volume, hadith.id || hadith.videoId);
+      if (targetPage && targetPage > 0) {
+        if (typeof window !== 'undefined') {
+          localStorage.setItem(`pdf_page_vol_${hadith.volume}`, String(targetPage));
+          localStorage.setItem(`last_page_${hadith.volume}`, String(targetPage));
+          window.dispatchEvent(new CustomEvent('app_jump_to_page', { detail: { page: targetPage } }));
         }
-      } catch (e) {}
+      }
+
+      setCurrentTime(0);
+      setLoopA(null);
+      setLoopB(null);
+      setIsLoopingAB(false);
+      setIsPlaying(true);
+      intendedPlayState.current = true;
+
+      if (player) {
+        try {
+          if (typeof player.loadVideoById === 'function') {
+            player.loadVideoById({ videoId: hadith.videoId, startSeconds: 0 });
+          } else {
+            player.seekTo(0, true);
+            player.playVideo();
+          }
+        } catch (e) {}
+      }
+      if (bgAudioRef.current) {
+        bgAudioRef.current.play().catch(() => {});
+      }
+
+      saveUserSession({
+        bookId: hadith.volume,
+        pdfPage: targetPage || undefined,
+        trackId: hadith.id,
+        audioTimestamp: 0
+      });
+      persistSessionPosition({
+        volumeId: hadith.volume,
+        currentTrackId: hadith.id,
+        savedAudioTime: 0,
+        savedPdfPage: targetPage || 1
+      });
+    } else {
+      // =========================================================================
+      // Case B: Background / Resumption logic without explicit jump
+      // =========================================================================
+      setIsPlaying(false);
+      intendedPlayState.current = false;
+      const savedTime = audioProgress[hadith.id] ?? audioProgress[hadith.videoId] ?? (savedSession?.trackId === hadith.id ? (savedSession.audioTimestamp ?? savedSession.audioTime ?? 0) : 0);
+      setCurrentTime(savedTime || 0);
+      setLoopA(null);
+      setLoopB(null);
+      setIsLoopingAB(false);
+      if (player) {
+        try {
+          player.pauseVideo();
+          if (savedTime > 0) {
+            player.seekTo(savedTime, true);
+          }
+        } catch (e) {}
+      }
+      saveUserSession({
+        bookId: hadith.volume,
+        trackId: hadith.id,
+        audioTimestamp: savedTime || 0
+      });
     }
-    saveUserSession({
-      bookId: hadith.volume,
-      trackId: hadith.id,
-      audioTimestamp: savedTime || 0
-    });
   };
   
   const playNextHadith = () => {
     if (!currentHadith) return;
     const idx = volumeHadiths.findIndex(h => h.id === currentHadith.id);
     if (idx !== -1 && idx < volumeHadiths.length - 1) {
-      selectHadith(volumeHadiths[idx + 1]);
+      selectHadith(volumeHadiths[idx + 1], true);
     }
   };
 
@@ -1955,7 +2130,7 @@ export default function App() {
     if (!currentHadith) return;
     const idx = volumeHadiths.findIndex(h => h.id === currentHadith.id);
     if (idx !== -1 && idx > 0) {
-      selectHadith(volumeHadiths[idx - 1]);
+      selectHadith(volumeHadiths[idx - 1], true);
     }
   };
 
@@ -2109,7 +2284,12 @@ export default function App() {
         }`}
       >
         {/* Drawer Header */}
-        <div className="flex items-center justify-between px-4 py-3.5 border-b border-slate-200 dark:border-white/10 shrink-0 bg-white dark:bg-[#141414] shadow-xs">
+        <div 
+          className="flex items-center justify-between px-4 pb-3.5 border-b border-slate-200 dark:border-white/10 shrink-0 bg-white dark:bg-[#141414] shadow-xs"
+          style={{
+            paddingTop: 'max(0.875rem, calc(env(safe-area-inset-top, 0px) + 0.625rem))'
+          }}
+        >
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-emerald-500/10 dark:bg-emerald-500/15 flex items-center justify-center">
               <BookOpen className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
@@ -2259,7 +2439,7 @@ export default function App() {
 
         {/* Hadith List */}
         <div className="flex-1 overflow-y-auto bg-white dark:bg-transparent">
-          <div key={activeVolume} className="p-2 space-y-1">
+          <div key={activeVolume} className="p-2 space-y-1 pb-[max(1.5rem,calc(env(safe-area-inset-bottom,0px)+1rem))]">
             {isLoading && (
               <div className="text-center p-8 text-gray-500">
                 <div className="animate-spin w-6 h-6 border-2 border-emerald-500 border-t-transparent rounded-full mx-auto mb-3"></div>
@@ -2272,11 +2452,12 @@ export default function App() {
               const isSaved = savedHadiths.includes(hadith.id);
               const isBookmark = bookmarkedHadithId === hadith.id;
               const isReview = reviewHadiths.includes(hadith.id);
+              const trackPdfPage = hadith.pdfPage || hadith.page || getMukhtasarTrackPdfPage(hadith.volume || activeVolume, hadith.id || hadith.videoId);
               
               return (
                 <div 
                   key={hadith.id}
-                  onClick={() => selectHadith(hadith)}
+                  onClick={() => selectHadith(hadith, true)}
                   className={`flex flex-col p-3 rounded-xl cursor-pointer transition-all border relative group ${
                     isCurrent 
                       ? 'bg-emerald-50/90 dark:bg-emerald-600/15 border-emerald-500/40 shadow-xs ring-1 ring-emerald-500/20' 
@@ -2326,6 +2507,12 @@ export default function App() {
                       <span className="bg-slate-100 dark:bg-white/5 px-2 py-0.5 rounded-md font-semibold text-slate-600 dark:text-gray-300">
                         {getShortVolumeName(hadith.volume || activeVolume)}
                       </span>
+
+                      {trackPdfPage && (
+                        <span className="bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 px-2 py-0.5 rounded-md font-mono text-[11px] font-semibold" title="صفحة المجلد المقابلة لهذا المقطع الصوتي">
+                          صفحة {trackPdfPage}
+                        </span>
+                      )}
                       
                       {isCurrent && isPlaying ? (
                         <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-bold bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded-md">
@@ -2452,7 +2639,8 @@ export default function App() {
           >
             <div className="mb-6 relative">
               <div className="absolute -inset-6 bg-emerald-500/10 blur-3xl rounded-full"></div>
-              <img src="/icon2.png" alt="رواق السنة" className="w-32 h-32 sm:w-44 sm:h-44 object-contain relative z-10 drop-shadow-xl" />
+              <img src="/icon1.png" alt="رواق السنة" className="w-32 h-32 sm:w-44 sm:h-44 object-contain relative z-10 drop-shadow-xl hidden dark:block" />
+              <img src="/icon.png" alt="رواق السنة" className="w-32 h-32 sm:w-44 sm:h-44 object-contain relative z-10 drop-shadow-xl block dark:hidden" />
             </div>
             
             <div className="flex items-center justify-center gap-4 w-full mb-3">
@@ -2485,8 +2673,7 @@ export default function App() {
               <div className="w-2 h-2 rounded-full bg-amber-500 rotate-45"></div>
               <div className="h-px bg-gradient-to-l from-transparent to-amber-500/40 flex-1"></div>
             </div>
-            
-            
+
             {/* 4-Card Premium Grid */}
             <div className="w-full max-w-4xl mx-auto pb-12 grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5" dir="rtl">
               
@@ -4082,6 +4269,42 @@ export default function App() {
 
             {/* 3 Slots */}
             <div className="space-y-3">
+
+              {/* Slot 0: Last Position */}
+              {savedSession && savedSession.bookId && (
+                <div 
+                  onClick={() => handleSelectResumeSlot({
+                    bookId: Number(savedSession.bookId),
+                    bookTitle: getVolumeName(Number(savedSession.bookId)),
+                    pdfPage: savedSession.pdfPage || 1,
+                    trackId: savedSession.trackId,
+                    audioTime: savedSession.audioTimestamp ?? savedSession.audioTime ?? 0,
+                    updatedAt: savedSession.updatedAt ? new Date(savedSession.updatedAt).toLocaleDateString('ar-EG') : 'جلسة حديثة'
+                  })}
+                  className="group cursor-pointer p-4 rounded-2xl border-2 border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/20 hover:bg-emerald-100/60 dark:hover:bg-emerald-900/30 transition-all duration-200 shadow-md relative overflow-hidden"
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2.5">
+                      <div className="p-1 rounded-lg bg-emerald-600 text-white shadow-xs">
+                        <BookOpen className="w-4 h-4" />
+                      </div>
+                      <span className="font-amiri font-bold text-emerald-800 dark:text-emerald-300 text-base sm:text-lg">الموضع الأخير</span>
+                    </div>
+                    <span className="text-xs font-amiri font-bold bg-emerald-200 dark:bg-emerald-500/30 text-emerald-800 dark:text-emerald-200 px-2.5 py-0.5 rounded-full">
+                      الصفحة {savedSession.pdfPage || 1}
+                    </span>
+                  </div>
+
+                  <div className="text-xs text-slate-700 dark:text-slate-300 space-y-1 pr-7 font-amiri">
+                    <div className="font-bold text-sm">{getVolumeName(Number(savedSession.bookId))}</div>
+                  </div>
+                  
+                  <div className="mt-2 text-left text-xs font-amiri font-bold text-emerald-700 dark:text-emerald-400 group-hover:text-emerald-800 dark:group-hover:text-emerald-300 flex items-center justify-end gap-1">
+                    <span>انقر للاستئناف</span>
+                    <span className="text-base">←</span>
+                  </div>
+                </div>
+              )}
 
               {/* Slot 1: Hifz 🟢 */}
               {threeBookmarks.hifz ? (

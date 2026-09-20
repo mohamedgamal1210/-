@@ -1,9 +1,16 @@
+import { getMukhtasarTrack, getMukhtasarTrackPdfPage } from './data/hadithAudioCatalog';
+export { getMukhtasarTrack, getMukhtasarTrackPdfPage };
+
 export interface Hadith {
   id: string;
   title: string;
   videoId: string;
   volume: number;
   page?: number;
+  pdfPage?: number;
+  trackId?: number;
+  startHadith?: number;
+  endHadith?: number;
 }
 
 export interface BookmarkSlotItem {
@@ -60,9 +67,9 @@ export const VOLUME_TOTAL_PAGES: Record<number, number> = {
   34: 236,
   35: 338,
   // مختصر الإشبيلي
-  41: 300,
-  42: 300,
-  43: 300,
+  41: 391,
+  42: 381,
+  43: 388,
   // زوائد المسانيد
   51: 300,
   52: 300,
@@ -508,20 +515,31 @@ export const parseAudioFromText = (text: string, cleanId: string, volId: number)
       const isIshbili = String(cleanId).toLowerCase().includes('ishbili') || (volId >= 31 && volId <= 35);
       
       let cleanTitle = title;
+      let catalogTrack = undefined;
       if (isMukhtasar) {
         cleanTitle = getMukhtasarDetailedTitle(title);
+        catalogTrack = getMukhtasarTrack(volId, videoId) || getMukhtasarTrack(volId, volHadiths.length + 1);
+        if (catalogTrack && catalogTrack.title) {
+          cleanTitle = catalogTrack.title;
+        }
       } else if (isIshbili) {
         cleanTitle = getIshbiliDetailedTitle(title, volId);
       } else {
         cleanTitle = getCleanChapterTitle(title);
       }
 
+      const assignedPdfPage = catalogTrack?.pdfPage;
+
       volHadiths.push({
         id: videoId,
         title: cleanTitle,
         videoId: videoId,
         volume: volId,
-        page: undefined
+        page: assignedPdfPage,
+        pdfPage: assignedPdfPage,
+        trackId: catalogTrack?.trackId || (volHadiths.length + 1),
+        startHadith: catalogTrack?.startHadith,
+        endHadith: catalogTrack?.endHadith
       });
     }
   }

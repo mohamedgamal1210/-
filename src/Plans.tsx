@@ -190,37 +190,58 @@ export const MemorizationPlansSection = ({
   const activePlans = plans.filter(p => p.status === 'active');
   const completedPlans = plans.filter(p => p.status === 'completed');
 
-  // Categorize available volumes that aren't already completed or active
-  const availableIshbili = ISHBILI_VOLUMES.filter(v => 
-    !plans.some(p => p.volId === v.id)
-  );
-  const availableMukhtasar = MUKHTASAR_VOLUMES.filter(v => 
-    !plans.some(p => p.volId === v.id)
-  );
-  const availableYahya = VOLUMES.filter(v => 
-    !plans.some(p => p.volId === v.id)
-  );
-  const availableZawaid = ZAWAID_VOLUMES.filter(v => 
-    !plans.some(p => p.volId === v.id)
-  );
-  const availableMasaneed = MASANEED_VOLUMES.filter(v => 
-    !plans.some(p => p.volId === v.id)
-  );
-  const availableSihah = SIHAH_VOLUMES.filter(v => 
-    !plans.some(p => p.volId === v.id)
-  );
+  // Auto-sync stored plan page numbers with accurate VOLUME_TOTAL_PAGES
+  useEffect(() => {
+    setPlans(prev => {
+      let changed = false;
+      const updated = prev.map(p => {
+        const correctTotal = VOLUME_TOTAL_PAGES[p.volId];
+        if (correctTotal && p.totalPages !== correctTotal) {
+          changed = true;
+          return { ...p, totalPages: correctTotal };
+        }
+        return p;
+      });
+      return changed ? updated : prev;
+    });
+  }, [setPlans]);
+
+  // All volumes available with status indicator
+  const availableIshbili = ISHBILI_VOLUMES;
+  const availableMukhtasar = MUKHTASAR_VOLUMES;
+  const availableYahya = VOLUMES;
+  const availableZawaid = ZAWAID_VOLUMES;
+  const availableMasaneed = MASANEED_VOLUMES;
+  const availableSihah = SIHAH_VOLUMES;
 
   const handleCreatePlan = () => {
     if (newPlanVolId === 0 || newPlanTotalPages <= 0 || newPlanDailyPages <= 0) return;
-    const newPlan: MemorizationPlan = {
-      id: Date.now().toString(),
-      volId: newPlanVolId,
-      dailyPagesTarget: newPlanDailyPages,
-      totalPages: newPlanTotalPages,
-      startDate: new Date().toISOString(),
-      status: 'active'
-    };
-    setPlans(prev => [...prev, newPlan]);
+    
+    // If a plan already exists for this volume, update its daily target and ensure active
+    const existingIndex = plans.findIndex(p => p.volId === newPlanVolId);
+    if (existingIndex >= 0) {
+      setPlans(prev => {
+        const next = [...prev];
+        next[existingIndex] = {
+          ...next[existingIndex],
+          dailyPagesTarget: newPlanDailyPages,
+          totalPages: newPlanTotalPages,
+          status: 'active'
+        };
+        return next;
+      });
+    } else {
+      const newPlan: MemorizationPlan = {
+        id: Date.now().toString(),
+        volId: newPlanVolId,
+        dailyPagesTarget: newPlanDailyPages,
+        totalPages: newPlanTotalPages,
+        startDate: new Date().toISOString(),
+        status: 'active'
+      };
+      setPlans(prev => [...prev, newPlan]);
+    }
+    
     setShowCreatePlan(false);
     setNewPlanVolId(0);
     setNewPlanTotalPages(0);
@@ -297,121 +318,163 @@ export const MemorizationPlansSection = ({
                     
                     {availableIshbili.length > 0 && (
                       <div className="mb-3">
-                        <div className="px-4 py-3 text-slate-600 dark:text-gray-400 font-bold text-sm sm:text-base bg-slate-100 dark:bg-black/40 rounded-lg mb-2">الجمع بين الصحيحين (الإشبيلي)</div>
-                        {availableIshbili.map(v => (
-                          <button
-                            key={v.id}
-                            type="button"
-                            onClick={() => {
-                              setNewPlanVolId(v.id);
-                              setNewPlanTotalPages(VOLUME_TOTAL_PAGES[v.id] || 0);
-                              setIsDropdownOpen(false);
-                            }}
-                            className="w-full text-right px-4 py-4 text-slate-800 dark:text-white text-base sm:text-lg hover:bg-amber-50 dark:hover:bg-white/5 pr-6 sm:pr-8 rounded-lg mb-1 transition-colors cursor-pointer"
-                          >
-                            {v.name}
-                          </button>
-                        ))}
+                        <div className="px-4 py-2.5 text-slate-600 dark:text-gray-400 font-bold text-xs sm:text-sm bg-slate-100 dark:bg-black/40 rounded-lg mb-1.5">الجمع بين الصحيحين (الإشبيلي)</div>
+                        {availableIshbili.map(v => {
+                          const pages = VOLUME_TOTAL_PAGES[v.id] || 0;
+                          const isCurrent = plans.some(p => p.volId === v.id && p.status === 'active');
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              onClick={() => {
+                                setNewPlanVolId(v.id);
+                                setNewPlanTotalPages(pages);
+                                setIsDropdownOpen(false);
+                              }}
+                              className="w-full text-right px-4 py-3 text-slate-800 dark:text-white text-sm sm:text-base hover:bg-amber-50 dark:hover:bg-white/5 rounded-lg mb-1 transition-colors cursor-pointer flex items-center justify-between"
+                            >
+                              <span className="truncate">{v.name}</span>
+                              <span className="text-xs text-amber-700 dark:text-amber-400 font-bold shrink-0 mr-2">
+                                {pages} صفحة {isCurrent && '(خطة نشطة)'}
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
                     
                     {availableMukhtasar.length > 0 && (
                       <div className="mb-3">
-                        <div className="px-4 py-3 text-slate-600 dark:text-gray-400 font-bold text-sm sm:text-base bg-slate-100 dark:bg-black/40 rounded-lg mb-2">مختصر الجمع بين الصحيحين (الإشبيلي)</div>
-                        {availableMukhtasar.map(v => (
-                          <button
-                            key={v.id}
-                            type="button"
-                            onClick={() => {
-                              setNewPlanVolId(v.id);
-                              setNewPlanTotalPages(VOLUME_TOTAL_PAGES[v.id] || 0);
-                              setIsDropdownOpen(false);
-                            }}
-                            className="w-full text-right px-4 py-4 text-slate-800 dark:text-white text-base sm:text-lg hover:bg-amber-50 dark:hover:bg-white/5 pr-6 sm:pr-8 rounded-lg mb-1 transition-colors cursor-pointer"
-                          >
-                            {v.name}
-                          </button>
-                        ))}
+                        <div className="px-4 py-2.5 text-slate-600 dark:text-gray-400 font-bold text-xs sm:text-sm bg-slate-100 dark:bg-black/40 rounded-lg mb-1.5">مختصر الجمع بين الصحيحين (الإشبيلي)</div>
+                        {availableMukhtasar.map(v => {
+                          const pages = VOLUME_TOTAL_PAGES[v.id] || 0;
+                          const isCurrent = plans.some(p => p.volId === v.id && p.status === 'active');
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              onClick={() => {
+                                setNewPlanVolId(v.id);
+                                setNewPlanTotalPages(pages);
+                                setIsDropdownOpen(false);
+                              }}
+                              className="w-full text-right px-4 py-3 text-slate-800 dark:text-white text-sm sm:text-base hover:bg-amber-50 dark:hover:bg-white/5 rounded-lg mb-1 transition-colors cursor-pointer flex items-center justify-between"
+                            >
+                              <span className="truncate font-bold">{v.name}</span>
+                              <span className="text-xs text-amber-700 dark:text-amber-400 font-bold shrink-0 mr-2">
+                                {pages} صفحة {isCurrent && '(خطة نشطة)'}
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
                     
                     {availableYahya.length > 0 && (
                       <div className="mb-3">
-                        <div className="px-4 py-3 text-slate-600 dark:text-gray-400 font-bold text-sm sm:text-base bg-slate-100 dark:bg-black/40 rounded-lg mb-2">الجمع بين الصحيحين (الشيخ يحيى اليحيى)</div>
-                        {availableYahya.map(v => (
-                          <button
-                            key={v.id}
-                            type="button"
-                            onClick={() => {
-                              setNewPlanVolId(v.id);
-                              setNewPlanTotalPages(VOLUME_TOTAL_PAGES[v.id] || 0);
-                              setIsDropdownOpen(false);
-                            }}
-                            className="w-full text-right px-4 py-4 text-slate-800 dark:text-white text-base sm:text-lg hover:bg-amber-50 dark:hover:bg-white/5 pr-6 sm:pr-8 rounded-lg mb-1 transition-colors cursor-pointer"
-                          >
-                            {v.name}
-                          </button>
-                        ))}
+                        <div className="px-4 py-2.5 text-slate-600 dark:text-gray-400 font-bold text-xs sm:text-sm bg-slate-100 dark:bg-black/40 rounded-lg mb-1.5">الجمع بين الصحيحين (الشيخ يحيى اليحيى)</div>
+                        {availableYahya.map(v => {
+                          const pages = VOLUME_TOTAL_PAGES[v.id] || 0;
+                          const isCurrent = plans.some(p => p.volId === v.id && p.status === 'active');
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              onClick={() => {
+                                setNewPlanVolId(v.id);
+                                setNewPlanTotalPages(pages);
+                                setIsDropdownOpen(false);
+                              }}
+                              className="w-full text-right px-4 py-3 text-slate-800 dark:text-white text-sm sm:text-base hover:bg-amber-50 dark:hover:bg-white/5 rounded-lg mb-1 transition-colors cursor-pointer flex items-center justify-between"
+                            >
+                              <span className="truncate">{v.name}</span>
+                              <span className="text-xs text-amber-700 dark:text-amber-400 font-bold shrink-0 mr-2">
+                                {pages} صفحة {isCurrent && '(خطة نشطة)'}
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
                     
                     {availableZawaid.length > 0 && (
                       <div className="mb-3">
-                        <div className="px-4 py-3 text-slate-600 dark:text-gray-400 font-bold text-sm sm:text-base bg-slate-100 dark:bg-black/40 rounded-lg mb-2">زوائد السنن</div>
-                        {availableZawaid.map(v => (
-                          <button
-                            key={v.id}
-                            type="button"
-                            onClick={() => {
-                              setNewPlanVolId(v.id);
-                              setNewPlanTotalPages(VOLUME_TOTAL_PAGES[v.id] || 0);
-                              setIsDropdownOpen(false);
-                            }}
-                            className="w-full text-right px-4 py-4 text-slate-800 dark:text-white text-base sm:text-lg hover:bg-amber-50 dark:hover:bg-white/5 pr-6 sm:pr-8 rounded-lg mb-1 transition-colors cursor-pointer"
-                          >
-                            {v.name}
-                          </button>
-                        ))}
+                        <div className="px-4 py-2.5 text-slate-600 dark:text-gray-400 font-bold text-xs sm:text-sm bg-slate-100 dark:bg-black/40 rounded-lg mb-1.5">زوائد السنن</div>
+                        {availableZawaid.map(v => {
+                          const pages = VOLUME_TOTAL_PAGES[v.id] || 0;
+                          const isCurrent = plans.some(p => p.volId === v.id && p.status === 'active');
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              onClick={() => {
+                                setNewPlanVolId(v.id);
+                                setNewPlanTotalPages(pages);
+                                setIsDropdownOpen(false);
+                              }}
+                              className="w-full text-right px-4 py-3 text-slate-800 dark:text-white text-sm sm:text-base hover:bg-amber-50 dark:hover:bg-white/5 rounded-lg mb-1 transition-colors cursor-pointer flex items-center justify-between"
+                            >
+                              <span className="truncate">{v.name}</span>
+                              <span className="text-xs text-amber-700 dark:text-amber-400 font-bold shrink-0 mr-2">
+                                {pages} صفحة {isCurrent && '(خطة نشطة)'}
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
 
                     {availableMasaneed.length > 0 && (
                       <div className="mb-3">
-                        <div className="px-4 py-3 text-slate-600 dark:text-gray-400 font-bold text-sm sm:text-base bg-slate-100 dark:bg-black/40 rounded-lg mb-2">زوائد المسانيد</div>
-                        {availableMasaneed.map(v => (
-                          <button
-                            key={v.id}
-                            type="button"
-                            onClick={() => {
-                              setNewPlanVolId(v.id);
-                              setNewPlanTotalPages(VOLUME_TOTAL_PAGES[v.id] || 0);
-                              setIsDropdownOpen(false);
-                            }}
-                            className="w-full text-right px-4 py-4 text-slate-800 dark:text-white text-base sm:text-lg hover:bg-amber-50 dark:hover:bg-white/5 pr-6 sm:pr-8 rounded-lg mb-1 transition-colors cursor-pointer"
-                          >
-                            {v.name}
-                          </button>
-                        ))}
+                        <div className="px-4 py-2.5 text-slate-600 dark:text-gray-400 font-bold text-xs sm:text-sm bg-slate-100 dark:bg-black/40 rounded-lg mb-1.5">زوائد المسانيد</div>
+                        {availableMasaneed.map(v => {
+                          const pages = VOLUME_TOTAL_PAGES[v.id] || 0;
+                          const isCurrent = plans.some(p => p.volId === v.id && p.status === 'active');
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              onClick={() => {
+                                setNewPlanVolId(v.id);
+                                setNewPlanTotalPages(pages);
+                                setIsDropdownOpen(false);
+                              }}
+                              className="w-full text-right px-4 py-3 text-slate-800 dark:text-white text-sm sm:text-base hover:bg-amber-50 dark:hover:bg-white/5 rounded-lg mb-1 transition-colors cursor-pointer flex items-center justify-between"
+                            >
+                              <span className="truncate">{v.name}</span>
+                              <span className="text-xs text-amber-700 dark:text-amber-400 font-bold shrink-0 mr-2">
+                                {pages} صفحة {isCurrent && '(خطة نشطة)'}
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
 
                     {availableSihah.length > 0 && (
                       <div className="mb-3">
-                        <div className="px-4 py-3 text-slate-600 dark:text-gray-400 font-bold text-sm sm:text-base bg-slate-100 dark:bg-black/40 rounded-lg mb-2">زوائد الصحاح والمعاجم</div>
-                        {availableSihah.map(v => (
-                          <button
-                            key={v.id}
-                            type="button"
-                            onClick={() => {
-                              setNewPlanVolId(v.id);
-                              setNewPlanTotalPages(VOLUME_TOTAL_PAGES[v.id] || 0);
-                              setIsDropdownOpen(false);
-                            }}
-                            className="w-full text-right px-4 py-4 text-slate-800 dark:text-white text-base sm:text-lg hover:bg-amber-50 dark:hover:bg-white/5 pr-6 sm:pr-8 rounded-lg mb-1 transition-colors cursor-pointer"
-                          >
-                            {v.name}
-                          </button>
-                        ))}
+                        <div className="px-4 py-2.5 text-slate-600 dark:text-gray-400 font-bold text-xs sm:text-sm bg-slate-100 dark:bg-black/40 rounded-lg mb-1.5">زوائد الصحاح والمعاجم</div>
+                        {availableSihah.map(v => {
+                          const pages = VOLUME_TOTAL_PAGES[v.id] || 0;
+                          const isCurrent = plans.some(p => p.volId === v.id && p.status === 'active');
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              onClick={() => {
+                                setNewPlanVolId(v.id);
+                                setNewPlanTotalPages(pages);
+                                setIsDropdownOpen(false);
+                              }}
+                              className="w-full text-right px-4 py-3 text-slate-800 dark:text-white text-sm sm:text-base hover:bg-amber-50 dark:hover:bg-white/5 rounded-lg mb-1 transition-colors cursor-pointer flex items-center justify-between"
+                            >
+                              <span className="truncate">{v.name}</span>
+                              <span className="text-xs text-amber-700 dark:text-amber-400 font-bold shrink-0 mr-2">
+                                {pages} صفحة {isCurrent && '(خطة نشطة)'}
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
                   </div>

@@ -129,7 +129,13 @@ export const YouTubePlayer: React.FC<Props> = ({ videoId, initialTime = 0, autoP
     if (playerRef.current && videoId) {
       const startTime = Math.floor(initialTime || 0);
       try {
-        if (typeof playerRef.current.cueVideoById === 'function') {
+        if (autoPlayOnLoad && typeof playerRef.current.loadVideoById === 'function') {
+          playerRef.current.loadVideoById({
+            videoId: videoId,
+            startSeconds: startTime,
+            suggestedQuality: 'tiny'
+          });
+        } else if (typeof playerRef.current.cueVideoById === 'function') {
           playerRef.current.cueVideoById({
             videoId: videoId,
             startSeconds: startTime,

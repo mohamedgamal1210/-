@@ -181,9 +181,12 @@ export default function AuthScreen() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[#f8faf9] dark:bg-black text-slate-800 dark:text-gray-200 flex flex-col items-center justify-center p-4 py-12 relative overflow-y-auto overflow-x-hidden" dir="rtl">
-      {/* Theme Toggle Button */}
-      <div className="absolute top-4 left-4 z-20">
+    <div 
+      className="min-h-[100dvh] bg-[#f8faf9] dark:bg-black text-slate-800 dark:text-gray-200 flex flex-col items-center justify-center px-4 pt-[max(4.5rem,calc(env(safe-area-inset-top,0px)+3rem))] pb-[max(2rem,calc(env(safe-area-inset-bottom,0px)+1.5rem))] relative overflow-y-auto overflow-x-hidden" 
+      dir="rtl"
+    >
+      {/* Theme Toggle Button with safe-area protection */}
+      <div className="absolute top-[max(1.25rem,calc(env(safe-area-inset-top,0px)+1rem))] left-4 z-20">
         <button
           type="button"
           onClick={toggleTheme}
@@ -204,11 +207,22 @@ export default function AuthScreen() {
         className="max-w-md w-full bg-white/95 dark:bg-[#16202C]/90 backdrop-blur-xl border border-slate-200 dark:border-white/[0.08] rounded-3xl shadow-xl dark:shadow-2xl p-6 sm:p-8 relative z-10"
       >
         <div className="text-center mb-8">
-          <img src="/icon2.png" alt="رواق السنة" className="w-20 h-20 sm:w-24 sm:h-24 mx-auto mb-4 object-contain drop-shadow-xl" />
-          <h1 className="text-2xl sm:text-3xl font-kufi font-bold text-emerald-700 dark:text-emerald-400 mb-2">
+          <div className="flex justify-center mb-4">
+            <img 
+              src="/icon1.png" 
+              alt="رواق السنة" 
+              className="w-20 h-20 sm:w-24 sm:h-24 object-contain hidden dark:block drop-shadow-sm" 
+            />
+            <img 
+              src="/icon.png" 
+              alt="رواق السنة" 
+              className="w-20 h-20 sm:w-24 sm:h-24 object-contain block dark:hidden drop-shadow-sm" 
+            />
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-kufi font-bold text-emerald-700 dark:text-emerald-400 mb-1">
             رواق السنة
           </h1>
-          <p className="text-slate-600 dark:text-slate-400 font-amiri text-base">منصة الحفظ والمراجعة</p>
+          <p className="text-slate-600 dark:text-slate-400 font-amiri text-sm sm:text-base">منصة الحفظ والمراجعة</p>
         </div>
 
         {error && (

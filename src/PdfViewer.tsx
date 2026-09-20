@@ -9,7 +9,7 @@ try {
 } catch (e) {
   console.warn('Could not set PDF workerSrc:', e);
 }
-import { ZoomIn, ZoomOut, ChevronRight, ChevronLeft, Bookmark, BookmarkCheck, ExternalLink, RefreshCw, BookOpen, Menu, CheckCircle, Loader2, Maximize, Minimize, Home, Bell, FileText, Trash2, X } from 'lucide-react';
+import { ZoomIn, ZoomOut, ChevronRight, ChevronLeft, Bookmark, BookmarkCheck, ExternalLink, RefreshCw, BookOpen, Menu, CheckCircle, Loader2, Maximize, Minimize, Home, Bell, FileText, Trash2, X, ArrowRight } from 'lucide-react';
 import { Hadith, getFinalPdfUrl, ThreeBookmarks, getGharibPdfUrl, getGharibTitle } from './data';
 import { getPDFSource } from './lib/pdfCache';
 
@@ -26,6 +26,7 @@ interface PdfViewerProps {
   toggleImmersiveMode?: () => void;
   setImmersiveMode?: (state: boolean) => void;
   onHome?: () => void;
+  onBack?: () => void;
   onLogMemo?: () => void;
   memoLogs?: any[];
   memorizedPages?: number[];
@@ -154,9 +155,9 @@ const VOLUME_TOTAL_PAGES: Record<number, number> = {
   34: 236,
   35: 338,
   // مختصر الإشبيلي
-  41: 300,
-  42: 300,
-  43: 300,
+  41: 391,
+  42: 381,
+  43: 388,
   // زوائد المسانيد
   51: 300,
   52: 300,
@@ -183,6 +184,7 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
   toggleImmersiveMode,
   setImmersiveMode,
   onHome,
+  onBack,
   onLogMemo,
   memoLogs = [],
   memorizedPages = [],
@@ -777,37 +779,51 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
             : "relative translate-y-0 opacity-100"
         }`}
         style={{
-          paddingTop: 'env(safe-area-inset-top, 0px)',
+          paddingTop: 'max(6px, env(safe-area-inset-top, 0px))',
         }}
       >
         {/* Top Header Row */}
-        <header className="flex items-center justify-between px-2 sm:px-3 h-12 w-full select-none flex-nowrap gap-1">
+        <header className="flex items-center justify-between px-2 sm:px-3 min-h-[48px] sm:min-h-[52px] py-1.5 w-full select-none flex-nowrap gap-1">
           {/* Left side: Menu, Home, Logo, & Volume Title */}
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink">
             <button
               onClick={onOpenSidebar}
-              className="p-1.5 sm:p-2 bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 rounded-lg transition-colors shrink-0 text-emerald-700 dark:text-emerald-400 border border-slate-200/80 dark:border-transparent cursor-pointer"
+              className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 rounded-xl transition-colors shrink-0 text-emerald-700 dark:text-emerald-400 border border-slate-200/80 dark:border-white/10 cursor-pointer shadow-2xs"
               title="القائمة"
             >
-              <Menu className="w-4 h-4 sm:w-5 sm:h-5" />
+              <Menu className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
             </button>
+
+            {onBack && (
+              <button
+                onClick={(e) => { e.stopPropagation(); onBack(); }}
+                className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 rounded-xl transition-colors shrink-0 text-slate-700 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-400 border border-slate-200/80 dark:border-white/10 cursor-pointer shadow-2xs"
+                title="رجوع لشاشة المجلدات"
+              >
+                <ArrowRight className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+              </button>
+            )}
 
             <button
               onClick={(e) => { e.stopPropagation(); if (onHome) onHome(); }}
-              className="p-1.5 sm:p-2 bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 rounded-lg transition-colors shrink-0 text-emerald-700 dark:text-emerald-400 border border-slate-200/80 dark:border-transparent cursor-pointer"
+              className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 rounded-xl transition-colors shrink-0 text-emerald-700 dark:text-emerald-400 border border-slate-200/80 dark:border-white/10 cursor-pointer shadow-2xs"
               title="الرئيسية"
             >
-              <Home className="w-4 h-4 sm:w-5 sm:h-5" />
+              <Home className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
             </button>
 
-            <img 
-              src="/icon2.png" 
-              alt="رواق السنة" 
-              className="w-7 h-7 rounded-lg object-contain hidden sm:inline-block shadow-xs shrink-0" 
-              style={{ margin: 0 }} 
-            />
+            <div 
+              className="w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center bg-white dark:bg-white/10 border border-slate-200/80 dark:border-white/10 rounded-xl shadow-2xs shrink-0 p-1"
+              title="رواق السنة"
+            >
+              <img 
+                src="/icon.png" 
+                alt="رواق السنة" 
+                className="w-full h-full object-contain" 
+              />
+            </div>
             
-            <h2 className="text-xs sm:text-sm md:text-base text-slate-900 dark:text-slate-100 font-bold truncate shrink font-amiri max-w-[110px] xs:max-w-[160px] sm:max-w-[240px] md:max-w-none" title={getVolumeName(volumeId)}>
+            <h2 className="text-xs sm:text-sm md:text-base text-slate-900 dark:text-slate-100 font-bold truncate shrink font-amiri max-w-[110px] xs:max-w-[160px] sm:max-w-[240px] md:max-w-none leading-none py-1" title={getVolumeName(volumeId)}>
               {getVolumeName(volumeId)}
             </h2>
           </div>
