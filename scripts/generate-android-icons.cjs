@@ -26,8 +26,10 @@ async function generateAll() {
   console.log(`Trimmed emblem: ${trimmedMeta.width}x${trimmedMeta.height} (ratio: ${emblemAspect.toFixed(3)})`);
 
   // 2. Generate splash_icon.png (high resolution 512x512 with transparent background and vivid colors)
+  // Android 12+ enforces a 160dp circular mask on the 288dp canvas (ratio 160/288 = 55.5%, radius 142px on 512px).
+  // With splashLogoH = 220px, max distance from center is ~138px, ensuring ZERO clipping of the arch top or base!
   const splashSize = 512;
-  const splashLogoH = 360;
+  const splashLogoH = 220;
   const splashLogoW = Math.round(splashLogoH * emblemAspect);
   const splashLogoBuf = await sharp(trimmedBuf)
     .resize(splashLogoW, splashLogoH, { fit: 'contain' })
