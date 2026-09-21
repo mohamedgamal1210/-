@@ -6,6 +6,32 @@
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8fafc" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111827" />
     <title>رواق السنة</title>
+    <!-- Background Audio & Visibility Keep-Alive -->
+    <script>
+      (function() {
+        try {
+          Object.defineProperty(document, 'hidden', {
+            get: function() { return false; },
+            configurable: true
+          });
+          Object.defineProperty(document, 'visibilityState', {
+            get: function() { return 'visible'; },
+            configurable: true
+          });
+          Object.defineProperty(document, 'webkitHidden', {
+            get: function() { return false; },
+            configurable: true
+          });
+          Object.defineProperty(document, 'webkitVisibilityState', {
+            get: function() { return 'visible'; },
+            configurable: true
+          });
+          window.addEventListener('visibilitychange', function(e) {
+            e.stopImmediatePropagation();
+          }, true);
+        } catch (e) {}
+      })();
+    </script>
     <!-- Instant Theme Injection -->
     <script>
       (function() {
@@ -29,7 +55,7 @@
     <meta name="apple-mobile-web-app-title" content="رواق السنة" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <script type="module" crossorigin src="/assets/index-BP-xdkPC.js"></script>
+    <script type="module" crossorigin src="/assets/index-BCoQHFZk.js"></script>
     <link rel="stylesheet" crossorigin href="/assets/index-DIFbRuA8.css">
   <link rel="manifest" href="/manifest.webmanifest"></head>
   <body style="margin: 0; padding: 0; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; font-family: 'Amiri', serif;">

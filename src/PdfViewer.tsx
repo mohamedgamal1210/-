@@ -9,7 +9,7 @@ try {
 } catch (e) {
   console.warn('Could not set PDF workerSrc:', e);
 }
-import { ZoomIn, ZoomOut, ChevronRight, ChevronLeft, Bookmark, BookmarkCheck, ExternalLink, RefreshCw, BookOpen, Menu, CheckCircle, Loader2, Maximize, Minimize, Home, Bell, FileText, Trash2, X, ArrowRight } from 'lucide-react';
+import { ZoomIn, ZoomOut, ChevronRight, ChevronLeft, Bookmark, BookmarkCheck, ExternalLink, RefreshCw, BookOpen, Menu, CheckCircle, Loader2, Maximize, Minimize, Home, Bell, FileText, Trash2, X, ArrowRight, Pin, MapPin } from 'lucide-react';
 import { Hadith, getFinalPdfUrl, ThreeBookmarks, getGharibPdfUrl, getGharibTitle } from './data';
 import { getPDFSource } from './lib/pdfCache';
 
@@ -41,6 +41,10 @@ interface PdfViewerProps {
   onSaveBookmarkSlot?: (slot: 'hifz' | 'murajaa' | 'qiraa', bookId: number, pdfPage: number, trackId?: string, hadithTitle?: string, audioTime?: number) => void;
   onDeleteBookmarkSlot?: (slot: 'hifz' | 'murajaa' | 'qiraa') => void;
   currentAudioTime?: number;
+  audioBookmark?: { volId: number; hadithId: string; timestamp: number; title?: string } | null;
+  onDeleteAudioBookmark?: () => void;
+  onSaveAudioBookmark?: () => void;
+  onJumpToAudioBookmark?: (volId: number, hadithId: string, timestamp: number) => void;
 }
 
 const resolvePdfSrc = (bookId: number | string) => {
@@ -198,11 +202,15 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
   onNoteChange,
   onSaveBookmarkSlot,
   onDeleteBookmarkSlot,
-  currentAudioTime
+  currentAudioTime,
+  audioBookmark,
+  onDeleteAudioBookmark,
+  onSaveAudioBookmark,
+  onJumpToAudioBookmark
 }) => {
   const [showBookmarkModal, setShowBookmarkModal] = useState(false);
   const [showNotesPopover, setShowNotesPopover] = useState(false);
-  const [deleteConfirmSlot, setDeleteConfirmSlot] = useState<'hifz' | 'murajaa' | 'qiraa' | null>(null);
+  const [deleteConfirmSlot, setDeleteConfirmSlot] = useState<'hifz' | 'murajaa' | 'qiraa' | 'audio' | null>(null);
   const [numPages, setNumPages] = useState<number | null>(null);
   const [lastScrollTop, setLastScrollTop] = useState(0);
   const [pageNumber, setPageNumber] = useState<number>(() => {
@@ -1182,20 +1190,28 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
             {/* Delete Confirmation message */}
             {deleteConfirmSlot && (
               <div className="mb-2 sm:mb-4 p-2 sm:p-3 rounded-xl bg-red-500/20 border border-red-500/40 text-[11px] sm:text-sm text-red-200 flex items-center justify-between gap-2">
-                <span>هل تريد بالحذف الفعلي لفاصل ({deleteConfirmSlot === 'hifz' ? 'الحفظ 🟢' : deleteConfirmSlot === 'murajaa' ? 'المراجعة 🔵' : 'القراءة 🟠'})؟</span>
+                <span>
+                  {deleteConfirmSlot === 'audio' 
+                    ? 'هل تريد بالتأكيد حذف الفاصل الصوتي المثبت (📌)؟' 
+                    : `هل تريد بالحذف الفعلي لفاصل (${deleteConfirmSlot === 'hifz' ? 'الحفظ 🟢' : deleteConfirmSlot === 'murajaa' ? 'المراجعة 🔵' : 'القراءة 🟠'})؟`}
+                </span>
                 <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                   <button
                     onClick={() => {
-                      if (onDeleteBookmarkSlot) onDeleteBookmarkSlot(deleteConfirmSlot);
+                      if (deleteConfirmSlot === 'audio') {
+                        if (onDeleteAudioBookmark) onDeleteAudioBookmark();
+                      } else if (onDeleteBookmarkSlot) {
+                        onDeleteBookmarkSlot(deleteConfirmSlot);
+                      }
                       setDeleteConfirmSlot(null);
                     }}
-                    className="px-2.5 py-1 bg-red-600 text-white rounded font-bold hover:bg-red-500 transition-colors text-xs"
+                    className="px-2.5 py-1 bg-red-600 text-white rounded font-bold hover:bg-red-500 transition-colors text-xs cursor-pointer"
                   >
                     حذف
                   </button>
                   <button
                     onClick={() => setDeleteConfirmSlot(null)}
-                    className="px-2.5 py-1 bg-white/10 text-gray-300 rounded hover:bg-white/20 transition-colors text-xs"
+                    className="px-2.5 py-1 bg-white/10 text-gray-300 rounded hover:bg-white/20 transition-colors text-xs cursor-pointer"
                   >
                     إلغاء
                   </button>
@@ -1203,8 +1219,70 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
               </div>
             )}
 
-            {/* 3 Slots */}
+            {/* Bookmarks Slots */}
             <div className="space-y-2 sm:space-y-3">
+              {/* Slot: Audio Bookmark 📌 */}
+              <div className="p-2.5 sm:p-3.5 rounded-xl border border-amber-500/40 bg-amber-500/10 flex flex-col gap-1.5 sm:gap-2 transition-all">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 sm:gap-2">
+                    <Pin className={`w-4 h-4 sm:w-5 sm:h-5 ${audioBookmark ? 'fill-amber-500 text-amber-500' : 'text-amber-400'}`} />
+                    <span className="font-bold text-amber-300 text-[13px] sm:text-base">الفاصل الصوتي المثبت 📌</span>
+                  </div>
+                  {audioBookmark && onDeleteAudioBookmark && (
+                    <button
+                      onClick={() => setDeleteConfirmSlot('audio')}
+                      className="p-1 sm:p-1.5 text-amber-400 hover:text-red-400 hover:bg-red-500/20 rounded-lg transition-colors cursor-pointer"
+                      title="حذف الفاصل الصوتي"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    </button>
+                  )}
+                </div>
+                {audioBookmark ? (
+                  <div className="text-[11px] sm:text-xs text-amber-200/90 space-y-0.5 sm:space-y-1 bg-black/30 p-2 sm:p-2.5 rounded-lg border border-amber-500/20">
+                    <div className="flex items-center justify-between font-semibold">
+                      <span>{getVolumeName(audioBookmark.volId)}</span>
+                      <span className="bg-amber-500/30 px-1.5 sm:px-2 py-0.5 rounded text-amber-100 font-mono">
+                        {Math.floor(audioBookmark.timestamp / 60)}:{(Math.floor(audioBookmark.timestamp % 60)).toString().padStart(2, '0')}
+                      </span>
+                    </div>
+                    {audioBookmark.title && (
+                      <div className="text-[9px] sm:text-[11px] text-amber-200/80 truncate">
+                        الحديث / المقطع: {audioBookmark.title}
+                      </div>
+                    )}
+                    {onJumpToAudioBookmark && (
+                      <button
+                        onClick={() => {
+                          onJumpToAudioBookmark(audioBookmark.volId, audioBookmark.hadithId, audioBookmark.timestamp);
+                          setShowBookmarkModal(false);
+                        }}
+                        className="mt-1 text-[10px] sm:text-[11px] text-amber-300 hover:underline flex items-center gap-1 cursor-pointer"
+                      >
+                        <span>القفز للموضع الصوتي واستئنافه</span>
+                        <span>←</span>
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="text-[11px] sm:text-xs text-amber-300/60 italic">
+                    لا يوجد فاصل صوتي مثبت حالياً
+                  </div>
+                )}
+                {currentHadith && onSaveAudioBookmark && (
+                  <button
+                    onClick={() => {
+                      onSaveAudioBookmark();
+                      setShowBookmarkModal(false);
+                    }}
+                    className="mt-1 w-full py-1.5 px-3 bg-amber-600/80 hover:bg-amber-500 text-white rounded-lg text-[11px] sm:text-xs font-bold transition-all shadow flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <Pin className="w-3.5 h-3.5 fill-current" />
+                    <span>{audioBookmark ? 'تحديث الفاصل بموضع الصوت الحالي' : 'تثبيت موضع الصوت الحالي كفاصل (📌)'}</span>
+                  </button>
+                )}
+              </div>
+
               {/* Slot 1: Hifz 🟢 */}
               <div className="p-2.5 sm:p-3.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 flex flex-col gap-1.5 sm:gap-2 transition-all">
                 <div className="flex items-center justify-between">

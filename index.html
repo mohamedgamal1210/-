@@ -6,6 +6,32 @@
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8fafc" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111827" />
     <title>رواق السنة</title>
+    <!-- Background Audio & Visibility Keep-Alive -->
+    <script>
+      (function() {
+        try {
+          Object.defineProperty(document, 'hidden', {
+            get: function() { return false; },
+            configurable: true
+          });
+          Object.defineProperty(document, 'visibilityState', {
+            get: function() { return 'visible'; },
+            configurable: true
+          });
+          Object.defineProperty(document, 'webkitHidden', {
+            get: function() { return false; },
+            configurable: true
+          });
+          Object.defineProperty(document, 'webkitVisibilityState', {
+            get: function() { return 'visible'; },
+            configurable: true
+          });
+          window.addEventListener('visibilitychange', function(e) {
+            e.stopImmediatePropagation();
+          }, true);
+        } catch (e) {}
+      })();
+    </script>
     <!-- Instant Theme Injection -->
     <script>
       (function() {

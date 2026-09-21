@@ -76,9 +76,14 @@ export function useCloudSync(
             setters.setReviewHadiths(data.reviewHadiths);
             localStorage.setItem('app_review_hadiths', JSON.stringify(data.reviewHadiths));
           }
-          if (data.audioBookmark) {
-            setters.setAudioBookmark(data.audioBookmark);
-            localStorage.setItem('app_audio_bookmark', JSON.stringify(data.audioBookmark));
+          if (data.audioBookmark !== undefined) {
+            if (data.audioBookmark) {
+              setters.setAudioBookmark(data.audioBookmark);
+              localStorage.setItem('app_audio_bookmark', JSON.stringify(data.audioBookmark));
+            } else {
+              setters.setAudioBookmark(null);
+              localStorage.removeItem('app_audio_bookmark');
+            }
           }
           if (data.audioProgress && setters.setAudioProgress) {
             setters.setAudioProgress((prev: any) => {

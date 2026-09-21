@@ -302,7 +302,7 @@ export default function App() {
     });
   }, []);
 
-  const [audioBookmark, setAudioBookmark] = useState<{ volId: number, hadithId: string, timestamp: number } | null>(() => {
+  const [audioBookmark, setAudioBookmark] = useState<{ volId: number, hadithId: string, timestamp: number, title?: string } | null>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('app_audio_bookmark');
       if (saved) return JSON.parse(saved);
@@ -328,7 +328,7 @@ export default function App() {
   });
 
   const [showResumeModal, setShowResumeModal] = useState(false);
-  const [deleteConfirmSlotInModal, setDeleteConfirmSlotInModal] = useState<'hifz' | 'murajaa' | 'qiraa' | null>(null);
+  const [deleteConfirmSlotInModal, setDeleteConfirmSlotInModal] = useState<'hifz' | 'murajaa' | 'qiraa' | 'audio' | 'session' | null>(null);
   const [loopA, setLoopA] = useState<number | null>(null);
   const [loopB, setLoopB] = useState<number | null>(null);
   const [isLoopingAB, setIsLoopingAB] = useState(false);
@@ -478,17 +478,47 @@ export default function App() {
   }, []);
 
   const bgAudioRef = useRef<HTMLAudioElement | null>(null);
+  const isAppActiveRef = useRef(true);
+
+  // Request notifications permission and disable webview optimizations on native Android startup
+  useEffect(() => {
+    if (Capacitor.isNativePlatform()) {
+      try {
+        BackgroundMode.checkNotificationsPermission().then((res: any) => {
+          if (res?.notifications !== 'granted') {
+            BackgroundMode.requestNotificationsPermission().catch(() => {});
+          }
+        }).catch(() => {});
+        BackgroundMode.disableWebViewOptimizations().catch(() => {});
+      } catch (e) {}
+    }
+  }, []);
 
   useEffect(() => {
     if (Capacitor.isNativePlatform()) {
       const listener = CapApp.addListener('appStateChange', ({ isActive }) => {
-        if (!isActive && player) {
-          // If app goes to background, wait a bit and force play again to override YouTube's auto-pause
+        isAppActiveRef.current = isActive;
+        if (!isActive && intendedPlayState.current && player) {
+          // Keep silent audio playing to anchor the media session
+          if (bgAudioRef.current && bgAudioRef.current.paused) {
+            bgAudioRef.current.play().catch(() => {});
+          }
+          // Multiple staged attempts to override YouTube's background pause
           setTimeout(() => {
-             if (player && typeof player.playVideo === 'function') {
-                 player.playVideo();
-             }
-          }, 300);
+            if (player && typeof player.playVideo === 'function' && intendedPlayState.current) {
+              player.playVideo();
+            }
+          }, 150);
+          setTimeout(() => {
+            if (player && typeof player.playVideo === 'function' && intendedPlayState.current) {
+              player.playVideo();
+            }
+          }, 500);
+          setTimeout(() => {
+            if (player && typeof player.playVideo === 'function' && intendedPlayState.current) {
+              player.playVideo();
+            }
+          }, 1200);
         }
       });
       return () => {
@@ -519,18 +549,22 @@ export default function App() {
 
   useEffect(() => {
     if (Capacitor.isNativePlatform()) {
-      if (currentHadith) {
+      if (isPlaying && currentHadith) {
         BackgroundMode.enable({
           title: 'رواق السنة',
-          text: currentHadith?.title || 'جاري التشغيل...',
+          text: currentHadith?.title || 'جاري تشغيل المقطع الصوتي...',
+          subText: 'تشغيل في الخلفية',
           hidden: false,
-          silent: true,
+          silent: false,
+          disableWebViewOptimization: true,
+          resume: true,
+          allowClose: false,
         }).catch(() => {});
       } else {
         BackgroundMode.disable().catch(() => {});
       }
     }
-  }, [currentHadith?.id, currentHadith?.title]);
+  }, [isPlaying, currentHadith?.id, currentHadith?.title]);
 
   const [volume, setVolume] = useState(100);
   const [playbackRate, setPlaybackRate] = useState(1);
@@ -762,33 +796,47 @@ export default function App() {
   };
 
   const onPlayerStateChange = (state: number) => {
-    const playing = state === 1;
-    
-    setIsPlaying(playing); 
-    intendedPlayState.current = playing;
-    
-    if (bgAudioRef.current) {
-      if (playing) {
+    // 1 = playing, 2 = paused, 0 = ended, 3 = buffering
+    if (state === 1) {
+      setIsPlaying(true); 
+      intendedPlayState.current = true;
+      
+      if (bgAudioRef.current) {
         bgAudioRef.current.play().catch(() => {});
       }
-    }
-    if (state === 1 && player) {
-      const getDuration = async () => {
+      if (player) {
+        const getDuration = async () => {
+          try {
+            const dur = await player.getDuration();
+            setDuration(dur || 0);
+          } catch (e) {}
+        };
+        getDuration();
+      }
+    } else if (state === 2) {
+      // Auto-resume if YouTube paused during background / screen-off without user pausing!
+      if (!isAppActiveRef.current && intendedPlayState.current && player) {
+        setTimeout(() => {
+          if (intendedPlayState.current && player && typeof player.playVideo === 'function') {
+            player.playVideo();
+          }
+        }, 150);
+        return;
+      }
+
+      setIsPlaying(false);
+      intendedPlayState.current = false;
+
+      if (currentHadith && player) {
+        // User paused or stopped -> immediately record position
         try {
-          const dur = await player.getDuration();
-          setDuration(dur || 0);
+          player.getCurrentTime().then((t: number) => {
+            if (typeof t === 'number') {
+              saveAudioProgress(currentHadith.id, currentHadith.videoId, t);
+            }
+          }).catch(() => {});
         } catch (e) {}
       }
-      getDuration();
-    } else if (!playing && currentHadith && player) {
-      // User paused or stopped -> immediately record position
-      try {
-        player.getCurrentTime().then((t: number) => {
-          if (typeof t === 'number') {
-            saveAudioProgress(currentHadith.id, currentHadith.videoId, t);
-          }
-        }).catch(() => {});
-      } catch (e) {}
     }
   };
 
@@ -1091,9 +1139,14 @@ export default function App() {
           setReviewHadiths(json.data.reviewHadiths);
           localStorage.setItem('app_review_hadiths', JSON.stringify(json.data.reviewHadiths));
         }
-        if (json.data.audioBookmark && isDifferent(audioBookmark, json.data.audioBookmark)) {
-          setAudioBookmark(json.data.audioBookmark);
-          localStorage.setItem('app_audio_bookmark', JSON.stringify(json.data.audioBookmark));
+        if (json.data.audioBookmark !== undefined) {
+          if (json.data.audioBookmark && isDifferent(audioBookmark, json.data.audioBookmark)) {
+            setAudioBookmark(json.data.audioBookmark);
+            localStorage.setItem('app_audio_bookmark', JSON.stringify(json.data.audioBookmark));
+          } else if (!json.data.audioBookmark && audioBookmark) {
+            setAudioBookmark(null);
+            localStorage.removeItem('app_audio_bookmark');
+          }
         }
         if (typeof json.data.dailyStreak === 'number' && json.data.dailyStreak !== dailyStreak) {
           setDailyStreak(json.data.dailyStreak);
@@ -1368,16 +1421,26 @@ export default function App() {
 
   // Handlers
 
-  const handleSaveBookmark = () => {
-    if (!currentHadith) return;
-    const bookmark = { volId: currentHadith.volume, hadithId: currentHadith.id, timestamp: currentTime };
+  const handleSaveBookmark = (customTrack?: Hadith, customTime?: number) => {
+    const track = customTrack || currentHadith;
+    if (!track) return;
+    const time = typeof customTime === 'number' ? customTime : currentTime;
+    const bookmark = { 
+      volId: track.volume || activeVolume, 
+      hadithId: track.id, 
+      timestamp: time,
+      title: track.title
+    };
     setAudioBookmark(bookmark);
-    localStorage.setItem('app_audio_bookmark', JSON.stringify(bookmark));
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('app_audio_bookmark', JSON.stringify(bookmark));
+    }
     saveUserSession({
-      bookId: activeVolume,
-      trackId: currentHadith.id,
-      audioTimestamp: currentTime
+      bookId: bookmark.volId,
+      trackId: bookmark.hadithId,
+      audioTimestamp: bookmark.timestamp
     });
+    setSyncMsg({ text: 'تم حفظ الفاصل الصوتي 📌', type: 'success' });
   };
 
   const handleSaveBookmarkSlot = (
@@ -1556,11 +1619,31 @@ export default function App() {
     });
   };
 
-  const handleRemoveBookmark = () => {
+  const handleRemoveBookmark = (e?: React.MouseEvent) => {
+    if (e) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
     setAudioBookmark(null);
     if (typeof window !== 'undefined') {
       localStorage.removeItem('app_audio_bookmark');
+      localStorage.removeItem('bookmarkedHadithId');
     }
+    setSyncMsg({ text: 'تم حذف الفاصل الصوتي بنجاح', type: 'info' });
+  };
+
+  const handleDeleteSavedSession = (e?: React.MouseEvent) => {
+    if (e) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+    setSavedSession(null);
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('user_last_session');
+      localStorage.removeItem('last_user_session');
+      localStorage.removeItem('app_session_position');
+    }
+    setSyncMsg({ text: 'تم حذف الموضع الأخير بنجاح', type: 'info' });
   };
   
   const handleSetLoopA = () => {
@@ -1657,7 +1740,15 @@ export default function App() {
           if (json.data.memoLogs) setMemoLogs(json.data.memoLogs);
           if (json.data.savedHadiths) setSavedHadiths(json.data.savedHadiths);
           if (json.data.reviewHadiths) setReviewHadiths(json.data.reviewHadiths);
-          if (json.data.audioBookmark) setAudioBookmark(json.data.audioBookmark);
+          if (json.data.audioBookmark !== undefined) {
+            if (json.data.audioBookmark) {
+              setAudioBookmark(json.data.audioBookmark);
+              localStorage.setItem('app_audio_bookmark', JSON.stringify(json.data.audioBookmark));
+            } else {
+              setAudioBookmark(null);
+              localStorage.removeItem('app_audio_bookmark');
+            }
+          }
           if (typeof json.data.dailyStreak === 'number') setDailyStreak(json.data.dailyStreak);
           if (json.data.userNotes) {
             setUserNotes(json.data.userNotes);
@@ -1704,7 +1795,15 @@ export default function App() {
           if (json.data.memoLogs) setMemoLogs(json.data.memoLogs);
           if (json.data.savedHadiths) setSavedHadiths(json.data.savedHadiths);
           if (json.data.reviewHadiths) setReviewHadiths(json.data.reviewHadiths);
-          if (json.data.audioBookmark) setAudioBookmark(json.data.audioBookmark);
+          if (json.data.audioBookmark !== undefined) {
+            if (json.data.audioBookmark) {
+              setAudioBookmark(json.data.audioBookmark);
+              localStorage.setItem('app_audio_bookmark', JSON.stringify(json.data.audioBookmark));
+            } else {
+              setAudioBookmark(null);
+              localStorage.removeItem('app_audio_bookmark');
+            }
+          }
           if (typeof json.data.dailyStreak === 'number') setDailyStreak(json.data.dailyStreak);
           if (json.data.userNotes) {
             setUserNotes(json.data.userNotes);
@@ -3343,6 +3442,18 @@ export default function App() {
               onSaveBookmarkSlot={handleSaveBookmarkSlot}
               onDeleteBookmarkSlot={handleDeleteBookmarkSlot}
               currentAudioTime={currentTime}
+              audioBookmark={audioBookmark}
+              onDeleteAudioBookmark={handleRemoveBookmark}
+              onSaveAudioBookmark={handleSaveBookmark}
+              onJumpToAudioBookmark={async (volId, hadithId, timestamp) => {
+                await handleSelectResumeSlot({
+                  bookId: volId,
+                  bookTitle: getVolumeName(volId),
+                  pdfPage: 1,
+                  trackId: hadithId,
+                  audioTime: timestamp
+                });
+              }}
             />
           </div>
         );
@@ -3371,6 +3482,21 @@ export default function App() {
                 <span>{formatTime(currentTime)}</span>
                 <ChevronUp className="w-3 h-3 md:w-3.5 md:h-3.5 opacity-70" />
               </button>
+
+              {/* Pin indicator in collapsed capsule */}
+              {audioBookmark?.hadithId === currentHadith?.id && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    player?.seekTo(audioBookmark.timestamp, true);
+                  }}
+                  className="p-1 text-amber-500 hover:text-amber-600 transition-colors cursor-pointer"
+                  title={`القفز للفاصل الصوتي: ${formatTime(audioBookmark.timestamp)}`}
+                >
+                  <Pin className="w-3 h-3 md:w-3.5 md:h-3.5 fill-current" />
+                </button>
+              )}
 
               {/* زر التشغيل/الإيقاف الأخضر المدمج داخل نفس الكبسولة */}
               <button 
@@ -3426,40 +3552,81 @@ export default function App() {
                 {/* Audio Bookmark (📌 Pin) & Timers */}
                 <div className="flex items-center gap-2 shrink-0">
                   {audioBookmark?.hadithId === currentHadith?.id ? (
-                    <div className="flex items-center gap-1 bg-emerald-500/10 dark:bg-emerald-500/20 border border-emerald-500/30 dark:border-emerald-500/40 px-1.5 py-0.5 rounded text-[10px] font-mono text-emerald-700 dark:text-emerald-300">
+                    <div className="flex items-center gap-1.5 bg-emerald-500/15 dark:bg-emerald-500/25 border border-emerald-500/40 dark:border-emerald-500/50 px-2 py-1 rounded-lg text-xs font-mono text-emerald-800 dark:text-emerald-200 shadow-xs">
                       <button 
-                        onClick={() => player?.seekTo(audioBookmark.timestamp, true)}
-                        className="hover:underline flex items-center gap-1 cursor-pointer"
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          player?.seekTo(audioBookmark.timestamp, true);
+                        }}
+                        className="hover:underline flex items-center gap-1 cursor-pointer font-bold"
                         title="القفز للموضع المحفوظ"
                       >
-                        <MapPin className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400" />
+                        <MapPin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                         <span>{formatTime(audioBookmark.timestamp)}</span>
                       </button>
                       <button 
-                        onClick={() => setAudioBookmark(null)}
-                        className="text-slate-400 hover:text-red-500 dark:hover:text-red-400 transition-colors cursor-pointer px-0.5"
-                        title="حذف الفاصل"
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          e.preventDefault();
+                          handleRemoveBookmark(e);
+                        }}
+                        className="p-0.5 text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/10 rounded transition-colors cursor-pointer"
+                        title="حذف الفاصل الصوتي"
+                        aria-label="حذف الفاصل الصوتي"
                       >
-                        <X className="w-2.5 h-2.5" />
+                        <X className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   ) : (
-                    <button 
-                      onClick={() => {
-                        if (currentHadith) {
-                          setAudioBookmark({
-                            volId: activeVolume,
-                            hadithId: currentHadith.id,
-                            timestamp: currentTime
-                          });
-                          setSyncMsg({ text: 'تم حفظ الفاصل الصوتي 📌', type: 'success' });
-                        }
-                      }}
-                      className="p-1 text-slate-500 hover:text-amber-500 dark:text-slate-400 dark:hover:text-amber-400 transition-colors cursor-pointer"
-                      title="تثبيت فاصل صوتي هنا (📌)"
-                    >
-                      <Pin className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      {audioBookmark && (
+                        <div className="hidden sm:flex items-center gap-1 bg-amber-500/10 border border-amber-500/30 px-1.5 py-0.5 rounded text-[10px] text-amber-700 dark:text-amber-300">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const bHadith = hadithData.find(h => h.id === audioBookmark.hadithId);
+                              if (bHadith) {
+                                selectHadith(bHadith, true);
+                                setTimeout(() => {
+                                  if (player) player.seekTo(audioBookmark.timestamp, true);
+                                }, 300);
+                              }
+                            }}
+                            className="hover:underline flex items-center gap-1 cursor-pointer"
+                            title={`الانتقال للفاصل الصوتي المحفوظ (${formatTime(audioBookmark.timestamp)})`}
+                          >
+                            <Pin className="w-2.5 h-2.5 text-amber-600 dark:text-amber-400" />
+                            <span>فاصل: {formatTime(audioBookmark.timestamp)}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              e.preventDefault();
+                              handleRemoveBookmark(e);
+                            }}
+                            className="p-0.5 text-slate-400 hover:text-red-500 hover:bg-red-500/10 rounded transition-colors cursor-pointer"
+                            title="حذف الفاصل الصوتي المحفوظ"
+                          >
+                            <X className="w-2.5 h-2.5" />
+                          </button>
+                        </div>
+                      )}
+                      <button 
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleSaveBookmark();
+                        }}
+                        className="p-1 text-slate-500 hover:text-amber-500 dark:text-slate-400 dark:hover:text-amber-400 transition-colors cursor-pointer"
+                        title="تثبيت فاصل صوتي هنا (📌)"
+                      >
+                        <Pin className="w-4 h-4" />
+                      </button>
+                    </div>
                   )}
 
                   <span className="text-[10px] sm:text-[11px] font-mono text-slate-600 dark:text-slate-400 font-medium" dir="ltr">
@@ -4256,20 +4423,32 @@ export default function App() {
             {/* Delete confirmation banner in modal */}
             {deleteConfirmSlotInModal && (
               <div className="mb-4 p-3 rounded-xl bg-red-500/10 dark:bg-red-500/20 border border-red-500/30 text-xs sm:text-sm text-red-700 dark:text-red-200 flex items-center justify-between">
-                <span>هل تريد بالفعّل حذف فاصل ({deleteConfirmSlotInModal === 'hifz' ? 'الحفظ 🟢' : deleteConfirmSlotInModal === 'murajaa' ? 'المراجعة 🔵' : 'القراءة 🟠'})؟</span>
+                <span>
+                  {deleteConfirmSlotInModal === 'audio'
+                    ? 'هل تريد بالفعّل حذف الفاصل الصوتي المثبت (📌)؟'
+                    : deleteConfirmSlotInModal === 'session'
+                    ? 'هل تريد بالفعّل حذف الموضع الأخير المستأنف؟'
+                    : `هل تريد بالفعّل حذف فاصل (${deleteConfirmSlotInModal === 'hifz' ? 'الحفظ 🟢' : deleteConfirmSlotInModal === 'murajaa' ? 'المراجعة 🔵' : 'القراءة 🟠'})؟`}
+                </span>
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => {
-                      handleDeleteBookmarkSlot(deleteConfirmSlotInModal);
+                      if (deleteConfirmSlotInModal === 'audio') {
+                        handleRemoveBookmark();
+                      } else if (deleteConfirmSlotInModal === 'session') {
+                        handleDeleteSavedSession();
+                      } else {
+                        handleDeleteBookmarkSlot(deleteConfirmSlotInModal);
+                      }
                       setDeleteConfirmSlotInModal(null);
                     }}
-                    className="px-2.5 py-1 bg-red-600 text-white rounded-lg font-bold hover:bg-red-500 transition-colors text-xs"
+                    className="px-2.5 py-1 bg-red-600 text-white rounded-lg font-bold hover:bg-red-500 transition-colors text-xs cursor-pointer"
                   >
                     حذف
                   </button>
                   <button
                     onClick={() => setDeleteConfirmSlotInModal(null)}
-                    className="px-2.5 py-1 bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-gray-300 rounded-lg hover:bg-slate-300 dark:hover:bg-white/20 transition-colors text-xs"
+                    className="px-2.5 py-1 bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-gray-300 rounded-lg hover:bg-slate-300 dark:hover:bg-white/20 transition-colors text-xs cursor-pointer"
                   >
                     إلغاء
                   </button>
@@ -4300,19 +4479,105 @@ export default function App() {
                       </div>
                       <span className="font-amiri font-bold text-emerald-800 dark:text-emerald-300 text-base sm:text-lg">الموضع الأخير</span>
                     </div>
-                    <span className="text-xs font-amiri font-bold bg-emerald-200 dark:bg-emerald-500/30 text-emerald-800 dark:text-emerald-200 px-2.5 py-0.5 rounded-full">
-                      الصفحة {savedSession.pdfPage || 1}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-amiri font-bold bg-emerald-200 dark:bg-emerald-500/30 text-emerald-800 dark:text-emerald-200 px-2.5 py-0.5 rounded-full">
+                        الصفحة {savedSession.pdfPage || 1}
+                      </span>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDeleteConfirmSlotInModal('session');
+                        }}
+                        className="p-1.5 text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
+                        title="حذف الموضع الأخير"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
 
                   <div className="text-xs text-slate-700 dark:text-slate-300 space-y-1 pr-7 font-amiri">
                     <div className="font-bold text-sm">{getVolumeName(Number(savedSession.bookId))}</div>
+                    {savedSession.trackId && (
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                        المقطع الصوتي: {savedSession.trackId}
+                        {typeof savedSession.audioTimestamp === 'number' && savedSession.audioTimestamp > 0 && (
+                          <span className="mr-2 font-mono text-emerald-700 dark:text-emerald-300">({formatTime(savedSession.audioTimestamp)})</span>
+                        )}
+                      </div>
+                    )}
                   </div>
                   
                   <div className="mt-2 text-left text-xs font-amiri font-bold text-emerald-700 dark:text-emerald-400 group-hover:text-emerald-800 dark:group-hover:text-emerald-300 flex items-center justify-end gap-1">
                     <span>انقر للاستئناف</span>
                     <span className="text-base">←</span>
                   </div>
+                </div>
+              )}
+
+              {/* Slot: Audio Bookmark 📌 */}
+              {audioBookmark ? (
+                <div 
+                  onClick={() => {
+                    handleSelectResumeSlot({
+                      bookId: Number(audioBookmark.volId),
+                      bookTitle: getVolumeName(Number(audioBookmark.volId)),
+                      pdfPage: 1,
+                      trackId: audioBookmark.hadithId,
+                      audioTime: audioBookmark.timestamp,
+                      updatedAt: 'فاصل صوتي مثبت'
+                    });
+                  }}
+                  className="group cursor-pointer p-4 rounded-2xl border border-amber-500/40 bg-amber-50/50 dark:bg-[#1A1813] hover:bg-amber-50 dark:hover:bg-[#252016] hover:border-amber-500/70 transition-all duration-200 shadow-md relative overflow-hidden"
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2.5">
+                      <div className="p-1 rounded-lg bg-amber-500 text-white shadow-xs">
+                        <Pin className="w-4 h-4 fill-white" />
+                      </div>
+                      <span className="font-amiri font-bold text-amber-800 dark:text-amber-300 text-base sm:text-lg">الفاصل الصوتي المثبت 📌</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-mono font-bold bg-amber-100 dark:bg-amber-500/20 border border-amber-500/30 text-amber-800 dark:text-amber-200 px-2.5 py-0.5 rounded-full">
+                        {formatTime(audioBookmark.timestamp)}
+                      </span>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDeleteConfirmSlotInModal('audio');
+                        }}
+                        className="p-1.5 text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
+                        title="حذف الفاصل الصوتي"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="text-xs text-slate-700 dark:text-slate-300 space-y-1 pr-7 font-amiri">
+                    <div className="font-bold text-slate-800 dark:text-slate-200 text-sm">{getVolumeName(Number(audioBookmark.volId))}</div>
+                    {audioBookmark.title && (
+                      <div className="text-xs text-amber-700 dark:text-amber-300 truncate">
+                        الحديث / المقطع: {audioBookmark.title}
+                      </div>
+                    )}
+                  </div>
+                  
+                  <div className="mt-2.5 text-left text-xs font-amiri font-bold text-amber-700 dark:text-amber-400 group-hover:text-amber-800 dark:group-hover:text-amber-300 flex items-center justify-end gap-1">
+                    <span>انقر للاستماع من موضع الفاصل</span>
+                    <span className="text-base">←</span>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-3.5 rounded-2xl border border-slate-200 dark:border-white/[0.05] bg-slate-100/60 dark:bg-[#121A24]/60 opacity-60 flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <Pin className="w-4 h-4 text-slate-400 dark:text-slate-600" />
+                    <div>
+                      <span className="font-amiri font-bold text-slate-500 dark:text-slate-400 text-sm">الفاصل الصوتي المثبت 📌</span>
+                      <p className="text-[11px] text-slate-400 dark:text-slate-500 font-amiri mt-0.5">يمكنك تثبيته من أيقونة الدبوس 📌 في مشغل الصوت</p>
+                    </div>
+                  </div>
+                  <span className="text-xs font-amiri text-slate-500 bg-slate-200 dark:bg-white/[0.05] px-2 py-0.5 rounded-full">فارغ</span>
                 </div>
               )}
 
