@@ -76,3 +76,5 @@ jobs:
         with:
           name: Riwaq-AlSunnah-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+- name: Generate Precise App Icons and Adaptive Assets
+  run: node scripts/generate-android-icons.cjs
