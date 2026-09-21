@@ -49,8 +49,9 @@ async function generateAll() {
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
     // A. ic_launcher_foreground.png (Adaptive Icon Foreground)
-    // 35% of total 108dp canvas = ~52% of the 72dp squircle viewport
-    const fgLogoH = Math.round(d.fgSize * 0.35);
+    // 46% of total 108dp canvas = exactly ~69% of the visible 72dp squircle viewport!
+    // This perfectly matches the reference screenshot (balanced margins, not too big, not too small).
+    const fgLogoH = Math.round(d.fgSize * 0.46);
     const fgLogoW = Math.round(fgLogoH * emblemAspect);
     const fgLogoBuf = await sharp(trimmedBuf)
       .resize(fgLogoW, fgLogoH, { fit: 'contain' })
@@ -73,7 +74,8 @@ async function generateAll() {
       .toFile(bgPath);
 
     // C. ic_launcher.png (Legacy Square / Squircle Icon)
-    const legacyLogoH = Math.round(d.iconSize * 0.52);
+    // 68% of legacy icon dimension for balanced appearance
+    const legacyLogoH = Math.round(d.iconSize * 0.68);
     const legacyLogoW = Math.round(legacyLogoH * emblemAspect);
     const legacyLogoBuf = await sharp(trimmedBuf)
       .resize(legacyLogoW, legacyLogoH, { fit: 'contain' })
@@ -108,11 +110,11 @@ async function generateAll() {
   }
 
   // 4. Update Web / PWA icons
-  const pwa512LogoH = Math.round(512 * 0.54);
+  const pwa512LogoH = Math.round(512 * 0.68);
   const pwa512LogoW = Math.round(pwa512LogoH * emblemAspect);
   const pwa512Logo = await sharp(trimmedBuf).resize(pwa512LogoW, pwa512LogoH, { fit: 'contain' }).toBuffer();
 
-  const pwa192LogoH = Math.round(192 * 0.54);
+  const pwa192LogoH = Math.round(192 * 0.68);
   const pwa192LogoW = Math.round(pwa192LogoH * emblemAspect);
   const pwa192Logo = await sharp(trimmedBuf).resize(pwa192LogoW, pwa192LogoH, { fit: 'contain' }).toBuffer();
 
