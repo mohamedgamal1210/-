@@ -28,7 +28,7 @@ export interface UserNote {
 
 import { loadBookContentAndAudio } from './DynamicFetcher';
 import { OLD_fetchAllHadiths, VOLUMES, ZAWAID_VOLUMES, ISHBILI_VOLUMES, MUKHTASAR_VOLUMES, MASANEED_VOLUMES, SIHAH_VOLUMES, Hadith, ThreeBookmarks, BookmarkSlotItem, formatArabicDateTime, getVolumeName, VOLUME_TOTAL_PAGES, getGharibPdfUrl } from './data';
-import { getMukhtasarTrackPdfPage } from './data/hadithAudioCatalog';
+import { getMukhtasarTrackPdfPage, getMukhtasarTrackPageRange, formatMukhtasarPageRange } from './data/hadithAudioCatalog';
 import { persistSessionPosition, recoverSessionPosition } from './utils/persistentStorage';
 import { MemorizationPlansSection, CyclicalReviewSection, MemorizationPlan, ReviewPlanState } from './Plans';
 
@@ -2452,7 +2452,17 @@ export default function App() {
               const isSaved = savedHadiths.includes(hadith.id);
               const isBookmark = bookmarkedHadithId === hadith.id;
               const isReview = reviewHadiths.includes(hadith.id);
-              const trackPdfPage = hadith.pdfPage || hadith.page || getMukhtasarTrackPdfPage(hadith.volume || activeVolume, hadith.id || hadith.videoId);
+              const volIdForTrack = hadith.volume || activeVolume;
+              const range = hadith.pageRangeStr 
+                ? { label: hadith.pageRangeStr }
+                : (() => {
+                    const r = getMukhtasarTrackPageRange(volIdForTrack, hadith.id || hadith.videoId || (index + 1));
+                    if (r) {
+                      return { label: formatMukhtasarPageRange(r.startPage, r.endPage) };
+                    }
+                    const single = hadith.pdfPage || hadith.page || getMukhtasarTrackPdfPage(volIdForTrack, hadith.id || hadith.videoId);
+                    return single ? { label: `ص ${single}` } : undefined;
+                  })();
               
               return (
                 <div 
@@ -2508,9 +2518,9 @@ export default function App() {
                         {getShortVolumeName(hadith.volume || activeVolume)}
                       </span>
 
-                      {trackPdfPage && (
-                        <span className="bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 px-2 py-0.5 rounded-md font-mono text-[11px] font-semibold" title="صفحة المجلد المقابلة لهذا المقطع الصوتي">
-                          صفحة {trackPdfPage}
+                      {range?.label && (
+                        <span className="bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 px-2 py-0.5 rounded-md font-mono text-[11px] font-semibold whitespace-nowrap" title="صفحات المجلد المقابلة لهذا المقطع الصوتي">
+                          {range.label}
                         </span>
                       )}
                       

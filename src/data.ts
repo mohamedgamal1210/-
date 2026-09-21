@@ -1,5 +1,5 @@
-import { getMukhtasarTrack, getMukhtasarTrackPdfPage } from './data/hadithAudioCatalog';
-export { getMukhtasarTrack, getMukhtasarTrackPdfPage };
+import { getMukhtasarTrack, getMukhtasarTrackPdfPage, getMukhtasarTrackPageRange, formatMukhtasarPageRange } from './data/hadithAudioCatalog';
+export { getMukhtasarTrack, getMukhtasarTrackPdfPage, getMukhtasarTrackPageRange, formatMukhtasarPageRange };
 
 export interface Hadith {
   id: string;
@@ -8,6 +8,8 @@ export interface Hadith {
   volume: number;
   page?: number;
   pdfPage?: number;
+  endPdfPage?: number;
+  pageRangeStr?: string;
   trackId?: number;
   startHadith?: number;
   endHadith?: number;
@@ -529,6 +531,10 @@ export const parseAudioFromText = (text: string, cleanId: string, volId: number)
       }
 
       const assignedPdfPage = catalogTrack?.pdfPage;
+      const assignedEndPdfPage = catalogTrack?.endPdfPage;
+      const pageRangeStr = assignedPdfPage 
+        ? formatMukhtasarPageRange(assignedPdfPage, assignedEndPdfPage)
+        : undefined;
 
       volHadiths.push({
         id: videoId,
@@ -537,6 +543,8 @@ export const parseAudioFromText = (text: string, cleanId: string, volId: number)
         volume: volId,
         page: assignedPdfPage,
         pdfPage: assignedPdfPage,
+        endPdfPage: assignedEndPdfPage,
+        pageRangeStr: pageRangeStr,
         trackId: catalogTrack?.trackId || (volHadiths.length + 1),
         startHadith: catalogTrack?.startHadith,
         endHadith: catalogTrack?.endHadith
