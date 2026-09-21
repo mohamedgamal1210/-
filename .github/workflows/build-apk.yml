@@ -33,38 +33,6 @@ jobs:
       - name: Sync Capacitor Android
         run: npx cap sync android
 
-      - name: Generate Precise App Icons and Adaptive Assets
-        run: node scripts/generate-android-icons.cjs
-
-      - name: Ensure Android Resources and Fix Splash
-        run: |
-          mkdir -p android/app/src/main/res/values
-          mkdir -p android/app/src/main/res/drawable
-          mkdir -p android/app/src/main/res/drawable-night
-          cat << 'EOF' > android/app/src/main/res/values/colors.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <color name="colorPrimary">#111827</color>
-              <color name="colorPrimaryDark">#0B0F19</color>
-              <color name="colorAccent">#10B981</color>
-              <color name="splash_background">#111827</color>
-          </resources>
-          EOF
-          cat << 'EOF' > android/app/src/main/res/drawable/splash.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-              <item>
-                  <shape android:shape="rectangle">
-                      <solid android:color="#111827" />
-                  </shape>
-              </item>
-              <item
-                  android:drawable="@mipmap/ic_launcher"
-                  android:gravity="center" />
-          </layer-list>
-          EOF
-          cp android/app/src/main/res/drawable/splash.xml android/app/src/main/res/drawable-night/splash.xml
-
       - name: Build Debug APK
         working-directory: ./android
         run: |
