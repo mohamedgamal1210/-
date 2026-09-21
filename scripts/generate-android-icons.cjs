@@ -1,13 +1,9 @@
-const { execSync } = require('child_process');
+const sharp = require('sharp');
 const fs = require('fs');
 const path = require('path');
 
-// Target densities and dimensions
-// Android adaptive icon specifications:
-// Total canvas: 108dp x 108dp (1:1)
-// Inner Safe Zone: 66dp or 72dp diameter circle in center (approx 55% - 60% of canvas)
-// Logo height: around 68% of foreground canvas or ~294px on 432px xxxhdpi canvas
 const DENSITIES = [
+  { name: 'mipmap-ldpi', iconSize: 36, fgSize: 81 },
   { name: 'mipmap-mdpi', iconSize: 48, fgSize: 108 },
   { name: 'mipmap-hdpi', iconSize: 72, fgSize: 162 },
   { name: 'mipmap-xhdpi', iconSize: 96, fgSize: 216 },
@@ -15,61 +11,131 @@ const DENSITIES = [
   { name: 'mipmap-xxxhdpi', iconSize: 192, fgSize: 432 },
 ];
 
-console.log("Preparing high quality adaptive icons and legacy icons for Android...");
+const BG_COLOR = { r: 17, g: 24, b: 39, alpha: 1 }; // #111827
+const BG_HEX = '#111827';
 
-// Step 1: Crop and prepare transparent logo mark
-const projectRoot = path.resolve(__dirname, '..');
-const tempDir = path.join(projectRoot, '.temp_icon_gen');
-if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
+async function generateAll() {
+  const projectRoot = path.resolve(__dirname, '..');
+  const sourcePath = path.join(projectRoot, 'assets/icon.png');
+  console.log('Reading source icon from:', sourcePath);
 
-const croppedLogo = path.join(tempDir, 'logo_mark.png');
-// Crop transparent margins off assets/icon.png
-execSync(`convert "${path.join(projectRoot, 'assets/icon.png')}" -trim +repage "${croppedLogo}"`);
+  // 1. Trim transparent padding from source
+  const trimmedBuf = await sharp(sourcePath).trim().toBuffer();
+  const trimmedMeta = await sharp(trimmedBuf).metadata();
+  const emblemAspect = trimmedMeta.width / trimmedMeta.height;
+  console.log(`Trimmed emblem: ${trimmedMeta.width}x${trimmedMeta.height} (ratio: ${emblemAspect.toFixed(3)})`);
 
-const resDir = path.join(projectRoot, 'android/app/src/main/res');
+  // 2. Generate splash_icon.png (high resolution 512x512 with transparent background and vivid colors)
+  const splashSize = 512;
+  const splashLogoH = 360;
+  const splashLogoW = Math.round(splashLogoH * emblemAspect);
+  const splashLogoBuf = await sharp(trimmedBuf)
+    .resize(splashLogoW, splashLogoH, { fit: 'contain' })
+    .toBuffer();
 
-for (const d of DENSITIES) {
-  const dirPath = path.join(resDir, d.name);
-  if (!fs.existsSync(dirPath)) fs.mkdirSync(dirPath, { recursive: true });
+  const splashOut = path.join(projectRoot, 'android/app/src/main/res/drawable/splash_icon.png');
+  await sharp({
+    create: { width: splashSize, height: splashSize, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+  })
+    .composite([{ input: splashLogoBuf, gravity: 'center' }])
+    .png()
+    .toFile(splashOut);
+  console.log('✓ splash_icon.png generated successfully at:', splashOut);
 
-  // 1. Foreground image for Adaptive Icon (ic_launcher_foreground.png):
-  // Logo size scaled to fit safely within the 66% viewport (safe zone)
-  const maxFgDimension = Math.round(d.fgSize * 0.64);
-  const fgPath = path.join(dirPath, 'ic_launcher_foreground.png');
-  execSync(`convert -size ${d.fgSize}x${d.fgSize} xc:none \\( "${croppedLogo}" -resize ${maxFgDimension}x${maxFgDimension} \\) -gravity center -composite "${fgPath}"`);
+  // 3. Generate Android Mipmap densities
+  const resDir = path.join(projectRoot, 'android/app/src/main/res');
+  for (const d of DENSITIES) {
+    const dir = path.join(resDir, d.name);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
-  // 2. Background image (ic_launcher_background.png)
-  const bgPath = path.join(dirPath, 'ic_launcher_background.png');
-  execSync(`convert -size ${d.fgSize}x${d.fgSize} xc:"#111827" "${bgPath}"`);
+    // A. ic_launcher_foreground.png (Adaptive Icon Foreground)
+    // 35% of total 108dp canvas = ~52% of the 72dp squircle viewport
+    const fgLogoH = Math.round(d.fgSize * 0.35);
+    const fgLogoW = Math.round(fgLogoH * emblemAspect);
+    const fgLogoBuf = await sharp(trimmedBuf)
+      .resize(fgLogoW, fgLogoH, { fit: 'contain' })
+      .toBuffer();
 
-  // 3. Legacy square icon (ic_launcher.png):
-  // Safe padding inside square: logo size around 72% of square
-  const maxIconDimension = Math.round(d.iconSize * 0.72);
-  const iconPath = path.join(dirPath, 'ic_launcher.png');
-  execSync(`convert -size ${d.iconSize}x${d.iconSize} xc:"#111827" \\( "${croppedLogo}" -resize ${maxIconDimension}x${maxIconDimension} \\) -gravity center -composite "${iconPath}"`);
+    const fgPath = path.join(dir, 'ic_launcher_foreground.png');
+    await sharp({
+      create: { width: d.fgSize, height: d.fgSize, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+    })
+      .composite([{ input: fgLogoBuf, gravity: 'center' }])
+      .png()
+      .toFile(fgPath);
 
-  // 4. Legacy round icon (ic_launcher_round.png):
-  // Logo centered on circular background with #111827
-  const roundPath = path.join(dirPath, 'ic_launcher_round.png');
-  const r = d.iconSize / 2;
-  execSync(`convert -size ${d.iconSize}x${d.iconSize} xc:none -fill "#111827" -draw "circle ${r},${r} ${r},0" \\( "${croppedLogo}" -resize ${maxIconDimension}x${maxIconDimension} \\) -gravity center -composite "${roundPath}"`);
+    // B. ic_launcher_background.png
+    const bgPath = path.join(dir, 'ic_launcher_background.png');
+    await sharp({
+      create: { width: d.fgSize, height: d.fgSize, channels: 4, background: BG_COLOR },
+    })
+      .png()
+      .toFile(bgPath);
 
-  console.log(`Generated all icons for ${d.name}`);
+    // C. ic_launcher.png (Legacy Square / Squircle Icon)
+    const legacyLogoH = Math.round(d.iconSize * 0.52);
+    const legacyLogoW = Math.round(legacyLogoH * emblemAspect);
+    const legacyLogoBuf = await sharp(trimmedBuf)
+      .resize(legacyLogoW, legacyLogoH, { fit: 'contain' })
+      .toBuffer();
+
+    const radius = Math.round(d.iconSize * 0.22);
+    const roundedRectSvg = Buffer.from(
+      `<svg width="${d.iconSize}" height="${d.iconSize}">
+        <rect x="0" y="0" width="${d.iconSize}" height="${d.iconSize}" rx="${radius}" ry="${radius}" fill="${BG_HEX}"/>
+      </svg>`
+    );
+
+    const legacyIconPath = path.join(dir, 'ic_launcher.png');
+    await sharp(roundedRectSvg)
+      .composite([{ input: legacyLogoBuf, gravity: 'center' }])
+      .png()
+      .toFile(legacyIconPath);
+
+    // D. ic_launcher_round.png (Legacy Round Icon)
+    const circleSvg = Buffer.from(
+      `<svg width="${d.iconSize}" height="${d.iconSize}">
+        <circle cx="${d.iconSize / 2}" cy="${d.iconSize / 2}" r="${d.iconSize / 2}" fill="${BG_HEX}"/>
+      </svg>`
+    );
+    const roundIconPath = path.join(dir, 'ic_launcher_round.png');
+    await sharp(circleSvg)
+      .composite([{ input: legacyLogoBuf, gravity: 'center' }])
+      .png()
+      .toFile(roundIconPath);
+
+    console.log(`✓ ${d.name} generated successfully`);
+  }
+
+  // 4. Update Web / PWA icons
+  const pwa512LogoH = Math.round(512 * 0.54);
+  const pwa512LogoW = Math.round(pwa512LogoH * emblemAspect);
+  const pwa512Logo = await sharp(trimmedBuf).resize(pwa512LogoW, pwa512LogoH, { fit: 'contain' }).toBuffer();
+
+  const pwa192LogoH = Math.round(192 * 0.54);
+  const pwa192LogoW = Math.round(pwa192LogoH * emblemAspect);
+  const pwa192Logo = await sharp(trimmedBuf).resize(pwa192LogoW, pwa192LogoH, { fit: 'contain' }).toBuffer();
+
+  await sharp({ create: { width: 512, height: 512, channels: 4, background: BG_COLOR } })
+    .composite([{ input: pwa512Logo, gravity: 'center' }])
+    .png().toFile(path.join(projectRoot, 'public/icon-512.png'));
+
+  await sharp({ create: { width: 192, height: 192, channels: 4, background: BG_COLOR } })
+    .composite([{ input: pwa192Logo, gravity: 'center' }])
+    .png().toFile(path.join(projectRoot, 'public/icon-192.png'));
+
+  await sharp({ create: { width: 512, height: 512, channels: 4, background: BG_COLOR } })
+    .composite([{ input: pwa512Logo, gravity: 'center' }])
+    .png().toFile(path.join(projectRoot, 'public/icon2-pwa.png'));
+
+  await sharp({ create: { width: 192, height: 192, channels: 4, background: BG_COLOR } })
+    .composite([{ input: pwa192Logo, gravity: 'center' }])
+    .png().toFile(path.join(projectRoot, 'public/icon2-pwa-192.png'));
+
+  console.log('✓ All Android and PWA assets generated successfully!');
 }
 
-// Generate PWA and public icons as well with exact same ratio
-const pwaPublic192 = path.join(projectRoot, 'public/icon-192.png');
-const pwaPublic512 = path.join(projectRoot, 'public/icon-512.png');
-const pwaPublicMask192 = path.join(projectRoot, 'public/icon2-pwa-192.png');
-const pwaPublicMask512 = path.join(projectRoot, 'public/icon2-pwa.png');
-
-// For PWA maskable icons (must have safe padding)
-execSync(`convert -size 512x512 xc:"#111827" \\( "${croppedLogo}" -resize 330x330 \\) -gravity center -composite "${pwaPublicMask512}"`);
-execSync(`convert -size 192x192 xc:"#111827" \\( "${croppedLogo}" -resize 124x124 \\) -gravity center -composite "${pwaPublicMask192}"`);
-execSync(`cp "${pwaPublicMask512}" "${pwaPublic512}"`);
-execSync(`cp "${pwaPublicMask192}" "${pwaPublic192}"`);
-
-// Also update root icon.png
-execSync(`cp "${pwaPublicMask512}" "${path.join(projectRoot, 'icon.png')}"`);
-
-console.log("All Android & PWA icons generated successfully!");
+generateAll().catch(e => {
+  console.error('Error generating icons:', e);
+  process.exit(1);
+});
