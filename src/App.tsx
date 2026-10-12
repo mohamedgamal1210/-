@@ -7,6 +7,7 @@ import { PdfViewer, resolvePdfSrc } from './PdfViewer';
 import { NotesSection } from './components/NotesSection';
 import { DownloadControl } from './components/DownloadControl';
 import { AudioDownloadControl } from './components/AudioDownloadControl';
+import { VolumeDownloadModal } from './components/VolumeDownloadModal';
 import { checkLocalFile, getLocalAudioPlaybackUri } from './lib/audioCache';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { motion } from 'motion/react';
@@ -430,6 +431,7 @@ export default function App() {
   // Cloud Sync State
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [showDataMigration, setShowDataMigration] = useState(true);
+  const [activeVolumeDownload, setActiveVolumeDownload] = useState<{ id: number; name: string; pdfUrl: string } | null>(null);
   const [syncPin, setSyncPin] = useState<string>(() => typeof window !== 'undefined' ? localStorage.getItem('app_sync_pin') || '' : '');
   const [syncAccount, setSyncAccount] = useState<string>(() => typeof window !== 'undefined' ? localStorage.getItem('app_sync_account') || '' : '');
   const [syncTab, setSyncTab] = useState<'pin' | 'account'>('pin');
@@ -3283,7 +3285,10 @@ export default function App() {
                                   <BookOpen className="w-5 h-5" />
                                 </div>
                                 <div className="flex items-center gap-2">
-                                  <DownloadControl url={resolvePdfSrc(vol.id)} />
+                                  <DownloadControl 
+                                    url={resolvePdfSrc(vol.id)} 
+                                    onOpenVolumeOptions={() => setActiveVolumeDownload({ id: vol.id, name: vol.name, pdfUrl: resolvePdfSrc(vol.id) })}
+                                  />
                                   <span className="text-xs font-amiri font-bold bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-300 px-2.5 py-1 rounded-full">
                                     المجلد {idx + 1}
                                   </span>
@@ -3361,7 +3366,10 @@ export default function App() {
                           <BookOpen className="w-5 h-5" />
                         </div>
                         <div className="flex items-center gap-2">
-                          <DownloadControl url={resolvePdfSrc(vol.id)} />
+                          <DownloadControl 
+                            url={resolvePdfSrc(vol.id)} 
+                            onOpenVolumeOptions={() => setActiveVolumeDownload({ id: vol.id, name: vol.name, pdfUrl: resolvePdfSrc(vol.id) })}
+                          />
                           <span className="text-xs font-amiri font-bold bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-300 px-2.5 py-1 rounded-full">
                             المجلد {idx + 1}
                           </span>
@@ -3435,7 +3443,10 @@ export default function App() {
                           <BookOpen className="w-5 h-5" />
                         </div>
                         <div className="flex items-center gap-2">
-                          <DownloadControl url={resolvePdfSrc(vol.id)} />
+                          <DownloadControl 
+                            url={resolvePdfSrc(vol.id)} 
+                            onOpenVolumeOptions={() => setActiveVolumeDownload({ id: vol.id, name: vol.name, pdfUrl: resolvePdfSrc(vol.id) })}
+                          />
                         </div>
                       </div>
 
@@ -3506,7 +3517,10 @@ export default function App() {
                           <BookOpen className="w-5 h-5" />
                         </div>
                         <div className="flex items-center gap-2">
-                          <DownloadControl url={resolvePdfSrc(vol.id)} />
+                          <DownloadControl 
+                            url={resolvePdfSrc(vol.id)} 
+                            onOpenVolumeOptions={() => setActiveVolumeDownload({ id: vol.id, name: vol.name, pdfUrl: resolvePdfSrc(vol.id) })}
+                          />
                         </div>
                       </div>
 
@@ -4986,6 +5000,17 @@ export default function App() {
         </div>
       )}
 
+
+      {/* Volume Download Options Modal (PDF or Full Audio Index) */}
+      {activeVolumeDownload && (
+        <VolumeDownloadModal
+          volumeId={activeVolumeDownload.id}
+          volumeName={activeVolumeDownload.name}
+          pdfUrl={activeVolumeDownload.pdfUrl}
+          isOpen={!!activeVolumeDownload}
+          onClose={() => setActiveVolumeDownload(null)}
+        />
+      )}
 
     </div>
   );

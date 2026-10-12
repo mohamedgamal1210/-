@@ -86,28 +86,28 @@ export async function getLocalAudioPlaybackUri(filePath: string): Promise<string
 
 /**
  * Resolves potential online audio URLs for a given Hadith track.
+ * Returns null or empty string if no valid direct stream source is configured yet.
  */
-export function getOnlineAudioUrl(track: Hadith): string {
-  // 1. Direct explicit audioUrl if present
-  if ((track as any).audioUrl) {
-    return (track as any).audioUrl;
+export function getOnlineAudioUrl(track: Hadith): string | null {
+  // 1. Direct explicit audioUrl if present on the track
+  if ((track as any)?.audioUrl && typeof (track as any).audioUrl === 'string' && (track as any).audioUrl.trim().length > 0) {
+    return (track as any).audioUrl.trim();
   }
 
-  // 2. Direct volume / track audio CDN if hosted
   const volId = track.volume;
   const tId = track.trackId || track.id;
-  
-  // Custom audio base URL from localStorage if user/admin configured one
+
+  // 2. Custom audio base URL configured in settings / localStorage
   if (typeof window !== 'undefined') {
     const customBase = localStorage.getItem('app_custom_audio_base_url');
-    if (customBase) {
-      const baseClean = customBase.replace(/\/$/, '');
+    if (customBase && customBase.trim().startsWith('http')) {
+      const baseClean = customBase.trim().replace(/\/$/, '');
       return `${baseClean}/${volId}/track_${tId}.mp3`;
     }
   }
 
-  // 3. Fallback to direct mp3 repository pattern or stream
-  return `https://raw.githubusercontent.com/mohamedgamal1210/zawaid-audio/main/${volId}/track_${tId}.mp3`;
+  // 3. Fallback: if audioUrl is not specified or verified, return null to avoid 404
+  return null;
 }
 
 /**
@@ -117,11 +117,21 @@ export function getOnlineAudioUrl(track: Hadith): string {
 export async function downloadAudioTrack(
   volumeId: number | string,
   trackId: number | string,
-  onlineUrl?: string,
+  onlineUrl?: string | null,
   onProgress?: (percent: number) => void
 ): Promise<string> {
   const filePath = getLocalAudioFilePath(volumeId, trackId);
-  const targetUrl = onlineUrl || getOnlineAudioUrl({ volume: Number(volumeId), trackId: Number(trackId), id: String(trackId), title: '', videoId: '' });
+  const targetUrl = (onlineUrl && onlineUrl.trim().length > 0)
+    ? onlineUrl.trim()
+    : getOnlineAudioUrl({ volume: Number(volumeId), trackId: Number(trackId), id: String(trackId), title: '', videoId: '' });
+
+  // 1. Validation & Logging
+  console.log(`[AudioDownload] Initiating download for Vol: ${volumeId}, Track: ${trackId}. Resolved URL:`, targetUrl);
+
+  if (!targetUrl || !targetUrl.startsWith('http')) {
+    console.warn(`[AudioDownload] Missing direct audio stream URL for Vol: ${volumeId}, Track: ${trackId}`);
+    throw new Error('رابط الصوت المباشر غير متوفر حالياً');
+  }
 
   if (Capacitor.isNativePlatform()) {
     try {
@@ -138,7 +148,7 @@ export async function downloadAudioTrack(
       }
 
       // 2. Download directly using Filesystem.downloadFile
-      const downloadResult = await Filesystem.downloadFile({
+      await Filesystem.downloadFile({
         url: targetUrl,
         path: filePath,
         directory: Directory.Data,
@@ -154,11 +164,20 @@ export async function downloadAudioTrack(
       });
 
       return Capacitor.convertFileSrc(fileUri.uri);
-    } catch (nativeErr) {
+    } catch (nativeErr: any) {
       console.warn('Filesystem.downloadFile failed, trying fetch fallback:', nativeErr);
 
       // Fallback: Fetch as ArrayBuffer -> Base64 -> Filesystem.writeFile
-      const response = await fetch(targetUrl, { mode: 'cors' });
+      let response: Response;
+      try {
+        response = await fetch(targetUrl, { mode: 'cors' });
+      } catch (fetchErr: any) {
+        throw new Error('تعذر الوصول إلى خادم الصوت، يرجى التحقق من الاتصال بالإنترنت');
+      }
+
+      if (response.status === 404) {
+        throw new Error('رابط الصوت المباشر غير متوفر حالياً');
+      }
       if (!response.ok) {
         throw new Error(`تعذر تحميل الملف الصوتي (${response.status})`);
       }
@@ -197,7 +216,16 @@ export async function downloadAudioTrack(
       throw new Error('التخزين المحلي غير مدعوم في هذا المتصفح');
     }
 
-    const response = await fetch(targetUrl, { mode: 'cors' });
+    let response: Response;
+    try {
+      response = await fetch(targetUrl, { mode: 'cors' });
+    } catch (fetchErr: any) {
+      throw new Error('تعذر الوصول إلى خادم الصوت، يرجى التحقق من الاتصال بالإنترنت');
+    }
+
+    if (response.status === 404) {
+      throw new Error('رابط الصوت المباشر غير متوفر حالياً');
+    }
     if (!response.ok) {
       throw new Error(`تعذر تحميل الملف الصوتي (${response.status})`);
     }
