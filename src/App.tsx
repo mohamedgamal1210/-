@@ -6,6 +6,9 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGri
 import { PdfViewer, resolvePdfSrc } from './PdfViewer';
 import { NotesSection } from './components/NotesSection';
 import { DownloadControl } from './components/DownloadControl';
+import { AudioDownloadControl } from './components/AudioDownloadControl';
+import { checkLocalFile, getLocalAudioPlaybackUri } from './lib/audioCache';
+import { Filesystem, Directory } from '@capacitor/filesystem';
 import { motion } from 'motion/react';
 import { useAuth } from './contexts/AuthContext';
 import AuthScreen from './components/auth/AuthScreen';
@@ -478,7 +481,77 @@ export default function App() {
   }, []);
 
   const bgAudioRef = useRef<HTMLAudioElement | null>(null);
+  const localAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [isLocalAudioActive, setIsLocalAudioActive] = useState<boolean>(false);
   const isAppActiveRef = useRef(true);
+
+  // Playback Detection & Preparation Hook for Offline Audio (@capacitor/filesystem)
+  const prepareAudioForHadith = useCallback(async (hadith: Hadith | null, autoPlay: boolean = false, startTime?: number) => {
+    if (!hadith) return false;
+    const volId = hadith.volume || activeVolume;
+    const tId = hadith.trackId || hadith.id;
+    const filePath = `audio_offline/${volId}/track_${tId}.mp3`;
+
+    const fileExists = await checkLocalFile(filePath);
+
+    if (fileExists) {
+      try {
+        let srcUri = '';
+        if (Capacitor.isNativePlatform()) {
+          const fileUri = await Filesystem.getUri({ path: filePath, directory: Directory.Data });
+          srcUri = Capacitor.convertFileSrc(fileUri.uri);
+        } else {
+          srcUri = (await getLocalAudioPlaybackUri(filePath)) || '';
+        }
+
+        if (srcUri && localAudioRef.current) {
+          setIsLocalAudioActive(true);
+          if (player && typeof player.pauseVideo === 'function') {
+            try { player.pauseVideo(); } catch (e) {}
+          }
+          if (localAudioRef.current.src !== srcUri) {
+            localAudioRef.current.src = srcUri;
+          }
+
+          const seekTarget = typeof startTime === 'number' ? startTime : (currentTime > 0 ? currentTime : 0);
+          if (seekTarget > 0) {
+            localAudioRef.current.currentTime = seekTarget;
+          }
+
+          if (autoPlay || intendedPlayState.current) {
+            localAudioRef.current.play().catch(() => {});
+            setIsPlaying(true);
+          }
+          return true;
+        }
+      } catch (e) {
+        console.warn('Error activating local audio track:', e);
+      }
+    }
+
+    // Not local:
+    setIsLocalAudioActive(false);
+    if (localAudioRef.current) {
+      localAudioRef.current.pause();
+    }
+    return false;
+  }, [activeVolume, player, currentTime]);
+
+  useEffect(() => {
+    if (currentHadith) {
+      prepareAudioForHadith(currentHadith, intendedPlayState.current);
+    }
+  }, [currentHadith?.id, prepareAudioForHadith]);
+
+  const seekAudio = useCallback((time: number) => {
+    setCurrentTime(time);
+    if (isLocalAudioActive && localAudioRef.current) {
+      localAudioRef.current.currentTime = time;
+    }
+    if (player && typeof player.seekTo === 'function') {
+      try { player.seekTo(time, true); } catch (e) {}
+    }
+  }, [isLocalAudioActive, player]);
 
   // Request notifications permission and disable webview optimizations on native Android startup
   useEffect(() => {
@@ -867,6 +940,26 @@ export default function App() {
   };
 
   const togglePlay = () => {
+    if (isLocalAudioActive && localAudioRef.current) {
+      if (isPlaying) {
+        intendedPlayState.current = false;
+        localAudioRef.current.pause();
+        setIsPlaying(false);
+        if (currentHadith) {
+          saveAudioProgress(currentHadith.id, currentHadith.videoId, localAudioRef.current.currentTime);
+        }
+      } else {
+        intendedPlayState.current = true;
+        if (currentTime > 0 && Math.abs(localAudioRef.current.currentTime - currentTime) > 2) {
+          localAudioRef.current.currentTime = currentTime;
+        }
+        localAudioRef.current.play().catch(() => {});
+        setIsPlaying(true);
+        if (bgAudioRef.current) bgAudioRef.current.play().catch(() => {});
+      }
+      return;
+    }
+
     if (player) {
       if (isPlaying) {
         intendedPlayState.current = false;
@@ -901,11 +994,19 @@ export default function App() {
   };
   
   const seekForward = async () => {
+    if (isLocalAudioActive && localAudioRef.current) {
+      const cur = localAudioRef.current.currentTime || 0;
+      const newTime = Math.min(cur + 10, duration);
+      seekAudio(newTime);
+      if (currentHadith) {
+        saveAudioProgress(currentHadith.id, currentHadith.videoId, newTime);
+      }
+      return;
+    }
     if (player) {
       const time = await player.getCurrentTime();
       const newTime = Math.min((time || 0) + 10, duration);
-      player.seekTo(newTime);
-      setCurrentTime(newTime);
+      seekAudio(newTime);
       if (currentHadith) {
         saveAudioProgress(currentHadith.id, currentHadith.videoId, newTime);
       }
@@ -913,11 +1014,19 @@ export default function App() {
   };
   
   const seekBackward = async () => {
+    if (isLocalAudioActive && localAudioRef.current) {
+      const cur = localAudioRef.current.currentTime || 0;
+      const newTime = Math.max(cur - 10, 0);
+      seekAudio(newTime);
+      if (currentHadith) {
+        saveAudioProgress(currentHadith.id, currentHadith.videoId, newTime);
+      }
+      return;
+    }
     if (player) {
       const time = await player.getCurrentTime();
       const newTime = Math.max((time || 0) - 10, 0);
-      player.seekTo(newTime);
-      setCurrentTime(newTime);
+      seekAudio(newTime);
       if (currentHadith) {
         saveAudioProgress(currentHadith.id, currentHadith.videoId, newTime);
       }
@@ -929,6 +1038,9 @@ export default function App() {
     const currentIdx = speeds.indexOf(playbackRate);
     const nextRate = speeds[(currentIdx + 1) % speeds.length];
     setPlaybackRate(nextRate);
+    if (isLocalAudioActive && localAudioRef.current) {
+      localAudioRef.current.playbackRate = nextRate;
+    }
     if (player) {
       player.setPlaybackRate(nextRate);
     }
@@ -967,12 +1079,10 @@ export default function App() {
   };
 
   const handleProgressClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!player) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const ltrPos = (e.clientX - rect.left) / rect.width;
     const seekTime = ltrPos * duration;
-    player.seekTo(seekTime);
-    setCurrentTime(seekTime);
+    seekAudio(seekTime);
     if (currentHadith) {
       saveAudioProgress(currentHadith.id, currentHadith.videoId, seekTime);
     }
@@ -2132,7 +2242,7 @@ export default function App() {
     }
   };
 
-  const selectHadith = (hadith: Hadith, isExplicitIndexClick: boolean = false) => {
+  const selectHadith = async (hadith: Hadith, isExplicitIndexClick: boolean = false) => {
     setCurrentHadith(hadith);
     if (typeof window !== 'undefined' && hadith) {
       localStorage.setItem(`app_last_hadith_vol_${hadith.volume}`, hadith.id);
@@ -2140,10 +2250,15 @@ export default function App() {
     setIsSidebarOpen(false);
     setActiveView('viewer');
 
+    const volId = hadith.volume || activeVolume;
+    const tId = hadith.trackId || hadith.id;
+    const filePath = `audio_offline/${volId}/track_${tId}.mp3`;
+    const fileExists = await checkLocalFile(filePath);
+
     if (isExplicitIndexClick) {
       // =========================================================================
       // Case A: Explicit User Selection from the Audio Index (انتقال لمرة واحدة)
-      // 1. Load the selected audio track URL
+      // 1. Load the selected audio track URL (local offline or online)
       // 2. IMMEDIATELY set the PDF viewer page to track.pdfPage
       // 3. Start playing from second 0 (or start time)
       // 4. Yield page-turning control entirely to the reader's swipe gestures
@@ -2164,16 +2279,37 @@ export default function App() {
       setIsPlaying(true);
       intendedPlayState.current = true;
 
-      if (player) {
-        try {
-          if (typeof player.loadVideoById === 'function') {
-            player.loadVideoById({ videoId: hadith.videoId, startSeconds: 0 });
-          } else {
-            player.seekTo(0, true);
-            player.playVideo();
-          }
-        } catch (e) {}
+      if (fileExists && localAudioRef.current) {
+        setIsLocalAudioActive(true);
+        if (player && typeof player.pauseVideo === 'function') {
+          try { player.pauseVideo(); } catch (e) {}
+        }
+        let srcUri = '';
+        if (Capacitor.isNativePlatform()) {
+          const fileUri = await Filesystem.getUri({ path: filePath, directory: Directory.Data });
+          srcUri = Capacitor.convertFileSrc(fileUri.uri);
+        } else {
+          srcUri = (await getLocalAudioPlaybackUri(filePath)) || '';
+        }
+        localAudioRef.current.src = srcUri;
+        localAudioRef.current.currentTime = 0;
+        localAudioRef.current.play().catch(() => {});
+      } else {
+        setIsLocalAudioActive(false);
+        if (localAudioRef.current) localAudioRef.current.pause();
+
+        if (player) {
+          try {
+            if (typeof player.loadVideoById === 'function') {
+              player.loadVideoById({ videoId: hadith.videoId, startSeconds: 0 });
+            } else {
+              player.seekTo(0, true);
+              player.playVideo();
+            }
+          } catch (e) {}
+        }
       }
+
       if (bgAudioRef.current) {
         bgAudioRef.current.play().catch(() => {});
       }
@@ -2201,14 +2337,33 @@ export default function App() {
       setLoopA(null);
       setLoopB(null);
       setIsLoopingAB(false);
-      if (player) {
-        try {
-          player.pauseVideo();
-          if (savedTime > 0) {
-            player.seekTo(savedTime, true);
-          }
-        } catch (e) {}
+
+      if (fileExists && localAudioRef.current) {
+        setIsLocalAudioActive(true);
+        let srcUri = '';
+        if (Capacitor.isNativePlatform()) {
+          const fileUri = await Filesystem.getUri({ path: filePath, directory: Directory.Data });
+          srcUri = Capacitor.convertFileSrc(fileUri.uri);
+        } else {
+          srcUri = (await getLocalAudioPlaybackUri(filePath)) || '';
+        }
+        localAudioRef.current.src = srcUri;
+        if (savedTime > 0) {
+          localAudioRef.current.currentTime = savedTime;
+        }
+        localAudioRef.current.pause();
+      } else {
+        setIsLocalAudioActive(false);
+        if (player) {
+          try {
+            player.pauseVideo();
+            if (savedTime > 0) {
+              player.seekTo(savedTime, true);
+            }
+          } catch (e) {}
+        }
       }
+
       saveUserSession({
         bookId: hadith.volume,
         trackId: hadith.id,
@@ -2633,6 +2788,22 @@ export default function App() {
                           <span>صوت غير متوفر</span>
                         </span>
                       )}
+
+                      {/* Offline Audio Download Control */}
+                      <AudioDownloadControl 
+                        volumeId={volIdForTrack} 
+                        track={hadith} 
+                        variant="list" 
+                        onStatusChange={(downloaded) => {
+                          if (currentHadith?.id === hadith.id) {
+                            if (downloaded) {
+                              prepareAudioForHadith(hadith, isPlaying);
+                            } else {
+                              setIsLocalAudioActive(false);
+                            }
+                          }
+                        }}
+                      />
                     </div>
 
                     {isSaved && (
@@ -3489,7 +3660,7 @@ export default function App() {
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    player?.seekTo(audioBookmark.timestamp, true);
+                    seekAudio(audioBookmark.timestamp);
                   }}
                   className="p-1 text-amber-500 hover:text-amber-600 transition-colors cursor-pointer"
                   title={`القفز للفاصل الصوتي: ${formatTime(audioBookmark.timestamp)}`}
@@ -3557,7 +3728,7 @@ export default function App() {
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          player?.seekTo(audioBookmark.timestamp, true);
+                          seekAudio(audioBookmark.timestamp);
                         }}
                         className="hover:underline flex items-center gap-1 cursor-pointer font-bold"
                         title="القفز للموضع المحفوظ"
@@ -3591,7 +3762,7 @@ export default function App() {
                               if (bHadith) {
                                 selectHadith(bHadith, true);
                                 setTimeout(() => {
-                                  if (player) player.seekTo(audioBookmark.timestamp, true);
+                                  seekAudio(audioBookmark.timestamp);
                                 }, 300);
                               }
                             }}
@@ -3627,6 +3798,22 @@ export default function App() {
                         <Pin className="w-4 h-4" />
                       </button>
                     </div>
+                  )}
+
+                  {/* Offline Audio Download Control in Dock */}
+                  {currentHadith && (
+                    <AudioDownloadControl 
+                      volumeId={currentHadith.volume || activeVolume} 
+                      track={currentHadith} 
+                      variant="dock" 
+                      onStatusChange={(downloaded) => {
+                        if (downloaded) {
+                          prepareAudioForHadith(currentHadith, isPlaying);
+                        } else {
+                          setIsLocalAudioActive(false);
+                        }
+                      }}
+                    />
                   )}
 
                   <span className="text-[10px] sm:text-[11px] font-mono text-slate-600 dark:text-slate-400 font-medium" dir="ltr">
@@ -3690,10 +3877,7 @@ export default function App() {
                   value={currentTime} 
                   onChange={(e) => {
                     const newTime = parseFloat(e.target.value);
-                    setCurrentTime(newTime);
-                    if (player) {
-                      player.seekTo(newTime, true);
-                    }
+                    seekAudio(newTime);
                     if (currentHadith) {
                       saveAudioProgress(currentHadith.id, currentHadith.videoId, newTime);
                     }
@@ -3843,6 +4027,59 @@ export default function App() {
         playsInline
         preload="auto"
         src="data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA"
+        style={{ display: 'none' }}
+      />
+
+      {/* Local Offline Audio Player for Capacitor Native & Cached Storage */}
+      <audio
+        ref={localAudioRef}
+        playsInline
+        preload="auto"
+        onTimeUpdate={() => {
+          if (!isLocalAudioActive || !localAudioRef.current) return;
+          const time = localAudioRef.current.currentTime;
+          setCurrentTime(time);
+
+          if (isLoopingAB && loopB !== null && loopA !== null && time >= loopB) {
+            localAudioRef.current.currentTime = loopA;
+          }
+
+          if (time && currentHadith) {
+            if (Math.abs(time - (lastSavedTimeRef.current || 0)) >= 3) {
+              lastSavedTimeRef.current = time;
+              saveAudioProgress(currentHadith.id, currentHadith.videoId, time);
+              
+              const currentPdfPage = typeof window !== 'undefined'
+                ? Number(localStorage.getItem(`pdf_page_vol_${currentHadith.volume}`) || 1)
+                : 1;
+
+              persistSessionPosition({
+                volumeId: currentHadith.volume,
+                currentTrackId: currentHadith.id,
+                savedAudioTime: Math.floor(time),
+                savedPdfPage: currentPdfPage
+              });
+            }
+          }
+        }}
+        onLoadedMetadata={() => {
+          if (localAudioRef.current) {
+            setDuration(localAudioRef.current.duration || 0);
+          }
+        }}
+        onEnded={() => {
+          onPlayerEnd();
+        }}
+        onPlay={() => {
+          setIsPlaying(true);
+          intendedPlayState.current = true;
+          if (bgAudioRef.current) bgAudioRef.current.play().catch(() => {});
+        }}
+        onPause={() => {
+          if (!intendedPlayState.current) {
+            setIsPlaying(false);
+          }
+        }}
         style={{ display: 'none' }}
       />
 
