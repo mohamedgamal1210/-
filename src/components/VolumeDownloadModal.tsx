@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Download, FileText, Music, Check, Loader2, X, AlertCircle } from 'lucide-react';
 import { isDownloaded, downloadPDF } from '../lib/pdfCache';
-import { isAudioTrackDownloaded, downloadAudioTrack, getOnlineAudioUrl } from '../lib/audioCache';
+import { isAudioTrackDownloaded, downloadAudioTrack, resolveAudioStreamUrl } from '../lib/audioCache';
 import { loadBookContentAndAudio } from '../DynamicFetcher';
 import { Hadith } from '../data';
 
@@ -98,12 +98,32 @@ export const VolumeDownloadModal: React.FC<VolumeDownloadModalProps> = ({
     setIsAudioDownloading(true);
     setErrorMessage(null);
 
+    let trackList = tracks;
+    if (trackList.length === 0) {
+      setIsLoadingTracks(true);
+      try {
+        trackList = await loadBookContentAndAudio(volumeId);
+        setTracks(trackList);
+      } catch (err) {
+        console.warn('Could not load volume tracks:', err);
+      } finally {
+        setIsLoadingTracks(false);
+      }
+    }
+
+    if (trackList.length === 0) {
+      setErrorMessage('لا توجد مقاطع صوتية معرفة في هذا المجلد');
+      return;
+    }
+
+    setIsAudioDownloading(true);
+    setErrorMessage(null);
+
     let completed = downloadedCount;
     let failedCount = 0;
-    let missingUrlCount = 0;
 
-    for (let i = 0; i < tracks.length; i++) {
-      const track = tracks[i];
+    for (let i = 0; i < trackList.length; i++) {
+      const track = trackList[i];
       const tId = track.trackId || track.id;
 
       // Skip if already downloaded
@@ -112,16 +132,11 @@ export const VolumeDownloadModal: React.FC<VolumeDownloadModalProps> = ({
         continue;
       }
 
-      setAudioProgressText(`جارِ تحميل المقطع ${i + 1} من ${tracks.length}...`);
-
-      const targetUrl = (track as any).audioUrl || getOnlineAudioUrl(track);
-      if (!targetUrl) {
-        missingUrlCount++;
-        continue;
-      }
+      setAudioProgressText(`جارِ تحميل المقطع ${i + 1} من ${trackList.length}...`);
 
       try {
-        await downloadAudioTrack(volumeId, tId, targetUrl);
+        const streamUrl = await resolveAudioStreamUrl(track, volumeId);
+        await downloadAudioTrack(volumeId, tId, streamUrl, undefined, track);
         completed++;
         setDownloadedCount(completed);
       } catch (err: any) {
@@ -133,10 +148,8 @@ export const VolumeDownloadModal: React.FC<VolumeDownloadModalProps> = ({
     setIsAudioDownloading(false);
     setAudioProgressText('');
 
-    if (missingUrlCount === tracks.length) {
-      setErrorMessage('رابط الصوت المباشر غير متوفر حالياً لمقاطع هذا المجلد.');
-    } else if (failedCount > 0) {
-      setErrorMessage(`اكتمل التحميل مع تعذر تنزيل ${failedCount} مقطع بسبب عدم توفر الرابط المباشر.`);
+    if (failedCount > 0) {
+      setErrorMessage(`اكتمل التحميل مع تعذر تنزيل ${failedCount} مقطع.`);
     }
   };
 

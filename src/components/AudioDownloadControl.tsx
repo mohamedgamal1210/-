@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Download, Check, Loader2, Trash2 } from 'lucide-react';
-import { isAudioTrackDownloaded, downloadAudioTrack, deleteLocalAudioTrack } from '../lib/audioCache';
+import { isAudioTrackDownloaded, downloadAudioTrack, deleteLocalAudioTrack, resolveAudioStreamUrl } from '../lib/audioCache';
 import { Hadith } from '../data';
 
 interface AudioDownloadControlProps {
@@ -48,9 +48,10 @@ export const AudioDownloadControl: React.FC<AudioDownloadControlProps> = ({
     setDownloadProgress(0);
 
     try {
-      await downloadAudioTrack(volumeId, trackId, (track as any).audioUrl, (p) => {
+      const streamUrl = await resolveAudioStreamUrl(track, volumeId);
+      await downloadAudioTrack(volumeId, trackId, streamUrl, (p) => {
         setDownloadProgress(p);
-      });
+      }, track);
       setStatus('downloaded');
       if (onStatusChange) onStatusChange(true);
     } catch (err: any) {
@@ -126,7 +127,7 @@ export const AudioDownloadControl: React.FC<AudioDownloadControlProps> = ({
         title="المقطع الصوتي متاح بدون إنترنت 100% (انقر لحذفه)"
       >
         <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
-        <span className="text-[10px]">صوت محلي</span>
+        <span className="text-[10px]">أوفلاين</span>
       </button>
     );
   }
