@@ -4,10 +4,9 @@ import { isDownloaded, downloadPDF, deletePDF } from '../lib/pdfCache';
 
 interface DownloadControlProps {
   url: string;
-  onOpenVolumeOptions?: () => void;
 }
 
-export const DownloadControl: React.FC<DownloadControlProps> = ({ url, onOpenVolumeOptions }) => {
+export const DownloadControl: React.FC<DownloadControlProps> = ({ url }) => {
   const [status, setStatus] = useState<'checking' | 'not_downloaded' | 'downloading' | 'downloaded'>('checking');
   const [showDelete, setShowDelete] = useState(false);
 
@@ -88,16 +87,9 @@ export const DownloadControl: React.FC<DownloadControlProps> = ({ url, onOpenVol
 
   return (
     <button
-      onClick={(e) => {
-        if (onOpenVolumeOptions) {
-          e.stopPropagation();
-          onOpenVolumeOptions();
-        } else {
-          handleDownload(e);
-        }
-      }}
+      onClick={handleDownload}
       className="flex items-center gap-1 text-slate-500 dark:text-slate-400 hover:text-[#1c4b38] dark:hover:text-emerald-400 bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 px-2 py-1 rounded-md transition-colors cursor-pointer"
-      title="تحميل أوفلاين (PDF / الصوت)"
+      title="تحميل الكتاب أوفلاين (PDF)"
     >
       <Download className="w-4 h-4" />
       <span className="text-[10px] font-bold">تحميل</span>

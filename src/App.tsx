@@ -6,8 +6,6 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGri
 import { PdfViewer, resolvePdfSrc } from './PdfViewer';
 import { NotesSection } from './components/NotesSection';
 import { DownloadControl } from './components/DownloadControl';
-import { AudioDownloadControl } from './components/AudioDownloadControl';
-import { VolumeDownloadModal } from './components/VolumeDownloadModal';
 import { checkLocalFile, getLocalAudioPlaybackUri } from './lib/audioCache';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { motion } from 'motion/react';
@@ -428,10 +426,8 @@ export default function App() {
   );
   
 
-  // Cloud Sync State
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [showDataMigration, setShowDataMigration] = useState(true);
-  const [activeVolumeDownload, setActiveVolumeDownload] = useState<{ id: number; name: string; pdfUrl: string } | null>(null);
   const [syncPin, setSyncPin] = useState<string>(() => typeof window !== 'undefined' ? localStorage.getItem('app_sync_pin') || '' : '');
   const [syncAccount, setSyncAccount] = useState<string>(() => typeof window !== 'undefined' ? localStorage.getItem('app_sync_account') || '' : '');
   const [syncTab, setSyncTab] = useState<'pin' | 'account'>('pin');
@@ -2779,7 +2775,7 @@ export default function App() {
                           {range.label}
                         </span>
                       )}
-                      
+
                       {isCurrent && isPlaying ? (
                         <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-bold bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded-md">
                           <Volume2 className="w-3 h-3 animate-pulse" />
@@ -2790,22 +2786,6 @@ export default function App() {
                           <span>صوت غير متوفر</span>
                         </span>
                       )}
-
-                      {/* Offline Audio Download Control */}
-                      <AudioDownloadControl 
-                        volumeId={volIdForTrack} 
-                        track={hadith} 
-                        variant="list" 
-                        onStatusChange={(downloaded) => {
-                          if (currentHadith?.id === hadith.id) {
-                            if (downloaded) {
-                              prepareAudioForHadith(hadith, isPlaying);
-                            } else {
-                              setIsLocalAudioActive(false);
-                            }
-                          }
-                        }}
-                      />
                     </div>
 
                     {isSaved && (
@@ -3287,7 +3267,6 @@ export default function App() {
                                 <div className="flex items-center gap-2">
                                   <DownloadControl 
                                     url={resolvePdfSrc(vol.id)} 
-                                    onOpenVolumeOptions={() => setActiveVolumeDownload({ id: vol.id, name: vol.name, pdfUrl: resolvePdfSrc(vol.id) })}
                                   />
                                   <span className="text-xs font-amiri font-bold bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-300 px-2.5 py-1 rounded-full">
                                     المجلد {idx + 1}
@@ -3368,7 +3347,6 @@ export default function App() {
                         <div className="flex items-center gap-2">
                           <DownloadControl 
                             url={resolvePdfSrc(vol.id)} 
-                            onOpenVolumeOptions={() => setActiveVolumeDownload({ id: vol.id, name: vol.name, pdfUrl: resolvePdfSrc(vol.id) })}
                           />
                           <span className="text-xs font-amiri font-bold bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-300 px-2.5 py-1 rounded-full">
                             المجلد {idx + 1}
@@ -3445,7 +3423,6 @@ export default function App() {
                         <div className="flex items-center gap-2">
                           <DownloadControl 
                             url={resolvePdfSrc(vol.id)} 
-                            onOpenVolumeOptions={() => setActiveVolumeDownload({ id: vol.id, name: vol.name, pdfUrl: resolvePdfSrc(vol.id) })}
                           />
                         </div>
                       </div>
@@ -3519,7 +3496,6 @@ export default function App() {
                         <div className="flex items-center gap-2">
                           <DownloadControl 
                             url={resolvePdfSrc(vol.id)} 
-                            onOpenVolumeOptions={() => setActiveVolumeDownload({ id: vol.id, name: vol.name, pdfUrl: resolvePdfSrc(vol.id) })}
                           />
                         </div>
                       </div>
@@ -3814,21 +3790,7 @@ export default function App() {
                     </div>
                   )}
 
-                  {/* Offline Audio Download Control in Dock */}
-                  {currentHadith && (
-                    <AudioDownloadControl 
-                      volumeId={currentHadith.volume || activeVolume} 
-                      track={currentHadith} 
-                      variant="dock" 
-                      onStatusChange={(downloaded) => {
-                        if (downloaded) {
-                          prepareAudioForHadith(currentHadith, isPlaying);
-                        } else {
-                          setIsLocalAudioActive(false);
-                        }
-                      }}
-                    />
-                  )}
+
 
                   <span className="text-[10px] sm:text-[11px] font-mono text-slate-600 dark:text-slate-400 font-medium" dir="ltr">
                     {formatTime(currentTime)} / {formatTime(duration)}
@@ -5001,16 +4963,6 @@ export default function App() {
       )}
 
 
-      {/* Volume Download Options Modal (PDF or Full Audio Index) */}
-      {activeVolumeDownload && (
-        <VolumeDownloadModal
-          volumeId={activeVolumeDownload.id}
-          volumeName={activeVolumeDownload.name}
-          pdfUrl={activeVolumeDownload.pdfUrl}
-          isOpen={!!activeVolumeDownload}
-          onClose={() => setActiveVolumeDownload(null)}
-        />
-      )}
 
     </div>
   );
